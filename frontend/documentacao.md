@@ -9,6 +9,17 @@
 - Componentes compartilhados de interface ficam em `src/components/ui`. O alias `@/` aponta para `src/`.
 - Para adicionar componentes shadcn/ui, entre em `frontend` e execute `npx shadcn@latest add <componente>`.
 
+## Padrão visual das telas
+
+- Adote uma abordagem mobile-first e os breakpoints padrão do Tailwind: `sm` (640px), `md` (768px), `lg` (1024px), `xl` (1280px) e `2xl` (1536px).
+- Use fundos claros em tons quentes, como branco suave e off-white, em vez de branco puro; reserve superfícies brancas ou levemente contrastantes para formulários e cards.
+- Use azul-marinho ou tons escuros neutros para ações primárias e títulos; mantenha textos secundários em cinza e bordas discretas.
+- Priorize hierarquia tipográfica clara, espaçamento consistente, cantos arredondados moderados, sombras sutis e estados visíveis de foco, erro e interação.
+- Garanta que formulários, navegação e conteúdo se adaptem a telas pequenas sem rolagem horizontal. Elementos decorativos, como a imagem da tela de login, podem ser ocultados em telas menores quando necessário ao espaço.
+- A tela de login usa uma imagem automotiva à esquerda a partir de `lg` (1024px); outras telas devem manter a paleta, tipografia e estilo dos componentes sem necessariamente repetir a imagem ou o layout de login.
+- Prefira os utilitários padrão do Tailwind quando houver uma opção equivalente, como `min-h-160` em vez de `min-h-[640px]`; evite valores arbitrários entre colchetes sem necessidade.
+- Para gradientes, use a sintaxe atual do Tailwind, como `bg-linear-to-t`, em vez de `bg-gradient-to-t`.
+
 ## Rotas atuais
 
 As páginas são registradas declarativamente em `src/App.tsx`. Por enquanto, cada página é um placeholder com o título e um botão **Voltar** para a lista de rotas.
