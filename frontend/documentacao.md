@@ -1,0 +1,78 @@
+# Documentação técnica do frontend
+
+## Tecnologias e preferências
+
+- React e TypeScript, com Vite.
+- React Router para navegação declarativa no cliente.
+- Tailwind CSS e shadcn/ui para estilos e componentes de interface.
+- Use exports nomeados (`export function` ou `export const`); não use `export default`.
+- Componentes compartilhados de interface ficam em `src/components/ui`. O alias `@/` aponta para `src/`.
+- Para adicionar componentes shadcn/ui, entre em `frontend` e execute `npx shadcn@latest add <componente>`.
+
+## Rotas atuais
+
+As páginas são registradas declarativamente em `src/App.tsx`. Por enquanto, cada página é um placeholder com o título e um botão **Voltar** para a lista de rotas.
+
+| Caminho | Página |
+| --- | --- |
+| `/` | Lista de páginas para teste manual |
+| `/login` | Login |
+| `/quotes` | Histórico de orçamentos |
+| `/quotes/new` | Criação de orçamento |
+| `/quotes/:quoteId/edit` | Edição de orçamento |
+| `/customers` | Clientes |
+| `/settings` | Configurações |
+
+## Estrutura de pastas
+
+```text
+frontend/
+├── DOCUMENTACAO_TECNICA.md
+├── README.md
+├── package.json
+└── src/
+    ├── components/
+    │   └── ui/
+    │       └── button.tsx
+    ├── lib/
+    │   └── utils.ts
+    ├── pages/
+    │   ├── Customers.tsx
+    │   ├── Login.tsx
+    │   ├── QuoteForm.tsx
+    │   ├── QuotesHistory.tsx
+    │   └── Settings.tsx
+    ├── App.tsx
+    ├── index.css
+    └── main.tsx
+```
+
+`pages/` contém as telas; `App.tsx` configura as rotas; `main.tsx` inicializa o React; `components/ui/` contém os componentes de interface reutilizáveis; e `lib/` contém utilitários.
+
+## Executar comandos npm no diretório correto
+
+O frontend tem seu próprio `package.json`. Não execute `npm install` na raiz do repositório sem informar o diretório do frontend, pois isso pode criar um novo `package.json` e instalar dependências na pasta pai.
+
+Ao trabalhar a partir da raiz do repositório, prefira o prefixo explícito:
+
+```sh
+npm --prefix frontend install <pacote>
+```
+
+Ou entre no frontend e confirme o diretório antes de instalar:
+
+```sh
+cd frontend
+pwd
+npm prefix
+```
+
+Os dois comandos devem mostrar o caminho terminado em `/frontend`, e `npm prefix` deve apontar para o mesmo diretório. Só então execute `npm install <pacote>`.
+
+Os comandos de desenvolvimento também podem ser iniciados da raiz sem trocar de diretório:
+
+```sh
+npm --prefix frontend run dev
+npm --prefix frontend run build
+npm --prefix frontend run lint
+```
