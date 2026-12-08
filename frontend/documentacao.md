@@ -43,7 +43,11 @@ frontend/
 ├── package.json
 └── src/
     ├── components/
+    │   ├── AppLayout.tsx
+    │   ├── Header.tsx
     │   └── ui/
+    │       ├── alert-dialog.tsx
+    │       ├── dropdown-menu.tsx
     │       └── button.tsx
     ├── lib/
     │   └── utils.ts
@@ -58,7 +62,7 @@ frontend/
     └── main.tsx
 ```
 
-`pages/` contém as telas; `App.tsx` configura as rotas; `main.tsx` inicializa o React; `components/ui/` contém os componentes de interface reutilizáveis; e `lib/` contém utilitários.
+`pages/` contém as telas; `App.tsx` configura as rotas; `main.tsx` inicializa o React; `components/` contém componentes reutilizáveis, incluindo o cabeçalho compartilhado e o layout das telas autenticadas; `components/ui/` contém componentes de interface; e `lib/` contém utilitários.
 
 ## Executar comandos npm no diretório correto
 
