@@ -10,6 +10,10 @@ Interface web para emissão, consulta e impressão de orçamentos da **João Maz
 - **Geração de PDF client-side** (sem necessidade de armazenamento externo de arquivos)
 - **Exports nomeados:** usar sempre exports nomeados (`export function`, `export const`); nunca usar `export default`.
 
+## Tailwind CSS e shadcn/ui
+
+Tailwind CSS e shadcn/ui já estão configurados. Para adicionar um componente, execute `npx shadcn@latest add <componente>` dentro de `frontend`; os componentes ficam em `src/components/ui` e usam o alias `@/components/ui/...`.
+
 ## Funcionalidades Principais
 
 - **Autenticação:** Login restrito para acesso interno da oficina.
