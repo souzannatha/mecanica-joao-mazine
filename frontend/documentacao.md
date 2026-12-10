@@ -22,7 +22,9 @@
 
 ## Rotas atuais
 
-As páginas são registradas declarativamente em `src/App.tsx`. Por enquanto, cada página é um placeholder com o título e um botão **Voltar** para a lista de rotas.
+As páginas são registradas declarativamente em `src/App.tsx`. O histórico, a criação e a edição de orçamentos já estão implementados; as demais páginas podem continuar em desenvolvimento.
+
+Os orçamentos são armazenados em um array mock em `src/mocks/quotes.ts`. A tela de histórico lista os registros durante a sessão; os dados são reiniciados ao recarregar a página. O formulário permite editá-los ou abrir a impressão do navegador para exportar em PDF.
 
 | Caminho | Página |
 | --- | --- |
@@ -51,6 +53,9 @@ frontend/
     │       └── button.tsx
     ├── lib/
     │   └── utils.ts
+    ├── mocks/
+    │   ├── customers.ts
+    │   └── quotes.ts
     ├── pages/
     │   ├── Customers.tsx
     │   ├── Login.tsx

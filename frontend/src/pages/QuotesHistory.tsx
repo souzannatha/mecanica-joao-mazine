@@ -1,13 +1,234 @@
+import { useMemo, useState } from 'react'
+import { FileText, Plus, Search } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { Button } from '../components/ui/button'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '../components/ui/input-group'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table'
+import { quotes, type Quote } from '../mocks/quotes'
+
+const currencyFormatter = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+})
+
+function normalizeText(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR')
+}
+
+function formatDate(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Data indisponível'
+
+  return new Intl.DateTimeFormat('pt-BR').format(date)
+}
+
+function getQuoteTotal(quote: Quote) {
+  return quote.items.reduce(
+    (total, item) =>
+      total + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0),
+    0,
+  )
+}
 
 export function QuotesHistory() {
   const navigate = useNavigate()
+  const [storedQuotes] = useState(() => [...quotes])
+  const [search, setSearch] = useState('')
+
+  const filteredQuotes = useMemo(() => {
+    const query = normalizeText(search.trim())
+    const sortedQuotes = [...storedQuotes].sort(
+      (first, second) =>
+        new Date(second.createdAt).getTime() -
+        new Date(first.createdAt).getTime(),
+    )
+
+    if (!query) return sortedQuotes
+
+    return sortedQuotes.filter((quote) =>
+      normalizeText(
+        [
+          quote.customerName,
+          quote.phone,
+          quote.car,
+          quote.plate,
+          ...quote.items.map((item) => item.description),
+        ].join(' '),
+      ).includes(query),
+    )
+  }, [search, storedQuotes])
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-6 p-8">
-      <h1 className="text-3xl font-semibold">Histórico de orçamentos</h1>
-      <Button onClick={() => navigate('/')}>Voltar</Button>
+    <main className="flex flex-1 flex-col gap-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Orçamentos
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Consulte e edite os orçamentos salvos.
+          </p>
+        </div>
+        <Button
+          className="h-10 bg-slate-800 px-4 text-white hover:bg-slate-700"
+          onClick={() => navigate('/quotes/new')}
+        >
+          <Plus aria-hidden="true" />
+          Novo orçamento
+        </Button>
+      </div>
+
+      <section
+        aria-label="Histórico de orçamentos"
+        className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      >
+        {storedQuotes.length === 0 ? (
+          <div className="flex flex-col items-center py-12 text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-stone-100 text-slate-600">
+              <FileText aria-hidden="true" className="size-6" />
+            </span>
+            <h2 className="mt-4 text-lg font-semibold text-slate-900">
+              Nenhum orçamento salvo
+            </h2>
+            <p className="mt-1 max-w-md text-sm text-slate-600">
+              Os orçamentos criados aparecerão aqui. Comece criando um novo
+              orçamento para sua oficina.
+            </p>
+            <Button
+              className="mt-5 bg-slate-800 text-white hover:bg-slate-700"
+              onClick={() => navigate('/quotes/new')}
+            >
+              <Plus aria-hidden="true" />
+              Criar primeiro orçamento
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="mb-5">
+              <InputGroup className="h-10 max-w-lg bg-white">
+                <InputGroupInput
+                  aria-label="Pesquisar orçamentos"
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Buscar por cliente, veículo ou peça..."
+                  value={search}
+                />
+                <InputGroupAddon align="inline-start">
+                  <Search aria-hidden="true" className="size-4" />
+                </InputGroupAddon>
+              </InputGroup>
+            </div>
+
+            <Table className="min-w-3xl">
+              <caption className="sr-only">
+                Histórico de orçamentos salvos com cliente, veículo, quantidade
+                de itens e valor total
+              </caption>
+              <TableHeader>
+                <TableRow className="border-slate-200 hover:bg-transparent">
+                  <TableHead className="h-11 px-3 font-semibold text-slate-700">
+                    Data
+                  </TableHead>
+                  <TableHead className="h-11 px-3 font-semibold text-slate-700">
+                    Cliente
+                  </TableHead>
+                  <TableHead className="h-11 px-3 font-semibold text-slate-700">
+                    Veículo
+                  </TableHead>
+                  <TableHead className="h-11 px-3 text-right font-semibold text-slate-700">
+                    Itens
+                  </TableHead>
+                  <TableHead className="h-11 px-3 text-right font-semibold text-slate-700">
+                    Total
+                  </TableHead>
+                  <TableHead className="h-11 w-28 px-3 text-right font-semibold text-slate-700">
+                    Ações
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredQuotes.map((quote) => (
+                  <TableRow
+                    className="border-slate-100 hover:bg-stone-50/80"
+                    key={quote.id}
+                  >
+                    <TableCell className="px-3 py-4 text-slate-600">
+                      {formatDate(quote.createdAt)}
+                    </TableCell>
+                    <TableCell className="px-3 py-4 font-medium text-slate-900">
+                      <span className="block">{quote.customerName}</span>
+                      {quote.phone && (
+                        <span className="mt-1 block text-xs font-normal text-slate-500">
+                          {quote.phone}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-3 py-4 text-slate-600">
+                      {quote.car || quote.plate ? (
+                        <>
+                          {quote.car || 'Veículo'}
+                          {quote.plate && (
+                            <span className="ml-2 text-slate-500">
+                              ({quote.plate})
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        'Não informado'
+                      )}
+                    </TableCell>
+                    <TableCell className="px-3 py-4 text-right text-slate-600">
+                      {quote.items.length}
+                    </TableCell>
+                    <TableCell className="px-3 py-4 text-right font-medium text-slate-900">
+                      {currencyFormatter.format(getQuoteTotal(quote))}
+                    </TableCell>
+                    <TableCell className="px-3 py-4 text-right">
+                      <Button
+                        onClick={() => navigate(`/quotes/${quote.id}/edit`)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        Editar
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {filteredQuotes.length === 0 && (
+                  <TableRow>
+                    <TableCell
+                      className="h-28 text-center text-slate-500"
+                      colSpan={6}
+                    >
+                      Nenhum orçamento encontrado para “{search}”.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+
+            <p aria-live="polite" className="mt-4 text-sm text-slate-500">
+              {filteredQuotes.length}{' '}
+              {filteredQuotes.length === 1
+                ? 'orçamento encontrado'
+                : 'orçamentos encontrados'}
+            </p>
+          </>
+        )}
+      </section>
     </main>
   )
 }

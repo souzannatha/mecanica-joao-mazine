@@ -34,7 +34,7 @@ export function Header() {
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false)
 
   return (
-    <header className="border-b border-slate-200 bg-stone-50">
+    <header className="border-b border-slate-200 bg-stone-50 print:hidden">
       <AlertDialog
         onOpenChange={setLogoutDialogOpen}
         open={logoutDialogOpen}
