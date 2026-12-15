@@ -1,8 +1,25 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowLeft, Plus, Printer, Search, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  LoaderCircle,
+  Plus,
+  Printer,
+  Search,
+  Trash2,
+} from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
 import { Button } from '../components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog'
 import {
   InputGroup,
   InputGroupAddon,
@@ -50,19 +67,53 @@ function normalizeText(value: string) {
     .toLocaleLowerCase('pt-BR')
 }
 
+function formatPhone(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 11)
+  if (digits.length <= 2) return digits ? `(${digits}` : ''
+
+  const areaCode = digits.slice(0, 2)
+  const subscriber = digits.slice(2)
+  const prefixLength = digits.length === 11 ? 5 : 4
+  if (subscriber.length <= prefixLength) return `(${areaCode})${subscriber}`
+
+  return `(${areaCode})${subscriber.slice(0, prefixLength)}-${subscriber.slice(prefixLength)}`
+}
+
+function formatPlate(value: string) {
+  const characters = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7)
+  if (/^[A-Z]{4}/.test(characters)) {
+    return `${characters.slice(0, 4)}${characters.slice(4).replace(/\D/g, '')}`
+  }
+
+  const firstThreeLetters = characters.slice(0, 3).replace(/[^A-Z]/g, '')
+  const fourthCharacter = characters.slice(3, 4).replace(/\D/g, '')
+  const isMercosul = /^[A-Z]$/.test(characters.slice(4, 5))
+
+  if (isMercosul) {
+    const fifthLetter = characters.slice(4, 5).replace(/[^A-Z]/g, '')
+    const lastDigits = characters.slice(5, 7).replace(/\D/g, '')
+    return `${firstThreeLetters}${fourthCharacter}${fifthLetter}${lastDigits}`
+  }
+
+  const remainingDigits = characters.slice(4, 7).replace(/\D/g, '')
+  const plate = `${firstThreeLetters}${fourthCharacter}${remainingDigits}`
+  return plate.length > 3 ? `${plate.slice(0, 3)}-${plate.slice(3)}` : plate
+}
+
 export function QuoteForm() {
   const navigate = useNavigate()
   const { quoteId } = useParams()
   const [initialQuoteState] = useState(() => loadInitialQuote(quoteId))
   const initialQuote = initialQuoteState.quote
   const [customerName, setCustomerName] = useState(initialQuote?.customerName ?? '')
+  const [customerId, setCustomerId] = useState(initialQuote?.customerId)
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false)
-  const [phone, setPhone] = useState(initialQuote?.phone ?? '')
+  const [phone, setPhone] = useState(formatPhone(initialQuote?.phone ?? ''))
   const [address, setAddress] = useState(initialQuote?.address ?? '')
   const [city, setCity] = useState(initialQuote?.city ?? 'Cornélio Procópio')
   const [state, setState] = useState(initialQuote?.state ?? 'PR')
   const [car, setCar] = useState(initialQuote?.car ?? '')
-  const [plate, setPlate] = useState(initialQuote?.plate ?? '')
+  const [plate, setPlate] = useState(formatPlate(initialQuote?.plate ?? ''))
   const [items, setItems] = useState<QuoteItem[]>(
     initialQuote?.items ?? [createEmptyItem()],
   )
@@ -72,6 +123,8 @@ export function QuoteForm() {
   const [notes, setNotes] = useState(initialQuote?.notes ?? '')
   const [formError, setFormError] = useState(initialQuoteState.error)
   const [savedMessage, setSavedMessage] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+  const [isPdfDialogOpen, setIsPdfDialogOpen] = useState(false)
 
   const matchingCustomers = useMemo(() => {
     const query = normalizeText(customerName.trim())
@@ -105,19 +158,37 @@ export function QuoteForm() {
     if (!customer) return
 
     setCustomerName(customer.name)
-    setPhone(customer.phone)
+    setCustomerId(customer.id)
+    setPhone(formatPhone(customer.phone))
     setCar(customer.car)
-    setPlate(customer.plate)
+    setPlate(formatPlate(customer.plate))
     setCustomerSearchOpen(false)
   }
 
-  function handleSave(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError('')
     setSavedMessage('')
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    const shouldGeneratePdf =
+      submitter instanceof HTMLButtonElement &&
+      submitter.value === 'generate-pdf'
+
+    if (!quoteId) {
+      setIsSaving(true)
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 200)
+      })
+    }
 
     const quote: Quote = {
       id: quoteId ?? crypto.randomUUID(),
+      customerId:
+        customerId ??
+        customers.find(
+          (customer) =>
+            normalizeText(customer.name) === normalizeText(customerName.trim()),
+        )?.id,
       createdAt: initialQuote?.createdAt ?? new Date().toISOString(),
       customerName: customerName.trim(),
       phone: phone.trim(),
@@ -143,8 +214,19 @@ export function QuoteForm() {
       quotes[savedQuoteIndex] = quote
     }
 
-    setSavedMessage('Orçamento salvo. Na janela de impressão, escolha “Salvar como PDF”.')
-    window.print()
+    setSavedMessage(
+      quoteId
+        ? 'Orçamento atualizado com sucesso.'
+        : 'Orçamento salvo com sucesso.',
+    )
+    if (quoteId && shouldGeneratePdf) {
+      window.print()
+      return
+    }
+    if (quoteId) return
+
+    setIsSaving(false)
+    setIsPdfDialogOpen(true)
   }
 
   return (
@@ -173,23 +255,6 @@ export function QuoteForm() {
                 Preencha os dados do cliente e adicione peças ou serviços.
               </p>
             </div>
-          </div>
-          <div className="no-print flex flex-col-reverse gap-2 sm:flex-row">
-            <Button
-              className="h-10"
-              onClick={() => navigate('/quotes')}
-              type="button"
-              variant="outline"
-            >
-              Cancelar
-            </Button>
-            <Button
-              className="h-10 bg-slate-800 px-4 text-white hover:bg-slate-700"
-              type="submit"
-            >
-              <Printer aria-hidden="true" />
-              Salvar e gerar PDF
-            </Button>
           </div>
         </div>
 
@@ -240,6 +305,7 @@ export function QuoteForm() {
                     id="customer-name"
                     onChange={(event) => {
                       setCustomerName(event.target.value)
+                      setCustomerId(undefined)
                       setCustomerSearchOpen(true)
                     }}
                     onFocus={() => setCustomerSearchOpen(true)}
@@ -285,11 +351,15 @@ export function QuoteForm() {
                 </label>
                 <Input
                   autoComplete="street-address"
+                  className="no-print"
                   id="customer-address"
                   onChange={(event) => setAddress(event.target.value)}
                   placeholder="Rua, número e bairro"
                   value={address}
                 />
+                <p className="hidden text-sm text-slate-800 print:block">
+                  {address.trim() || 'Não preenchido'}
+                </p>
               </div>
               <div className="space-y-2">
                 <label
@@ -300,10 +370,14 @@ export function QuoteForm() {
                 </label>
                 <Input
                   autoComplete="address-level2"
+                  className="no-print"
                   id="customer-city"
                   onChange={(event) => setCity(event.target.value)}
                   value={city}
                 />
+                <p className="hidden text-sm text-slate-800 print:block">
+                  {city.trim() || 'Não preenchido'}
+                </p>
               </div>
               <div className="space-y-2">
                 <label
@@ -314,12 +388,15 @@ export function QuoteForm() {
                 </label>
                 <Input
                   autoComplete="address-level1"
-                  className="uppercase"
+                  className="no-print uppercase"
                   id="customer-state"
                   maxLength={2}
                   onChange={(event) => setState(event.target.value)}
                   value={state}
                 />
+                <p className="hidden text-sm text-slate-800 print:block">
+                  {state.trim() || 'Não preenchido'}
+                </p>
               </div>
             </div>
           </section>
@@ -344,12 +421,16 @@ export function QuoteForm() {
                 </label>
                 <Input
                   autoComplete="tel"
+                  className="no-print"
                   id="customer-phone"
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder="(00) 00000-0000"
+                  onChange={(event) => setPhone(formatPhone(event.target.value))}
+                  placeholder="(00)00000-0000"
                   type="tel"
                   value={phone}
                 />
+                <p className="hidden text-sm text-slate-800 print:block">
+                  {phone.trim() || 'Não preenchido'}
+                </p>
               </div>
               <div className="space-y-2">
                 <label
@@ -359,12 +440,16 @@ export function QuoteForm() {
                   Placa
                 </label>
                 <Input
-                  className="uppercase"
+                  className="no-print uppercase"
                   id="vehicle-plate"
-                  onChange={(event) => setPlate(event.target.value)}
-                  placeholder="ABC-1234"
+                  maxLength={8}
+                  onChange={(event) => setPlate(formatPlate(event.target.value))}
+                  placeholder="ABC-1234 ou ABC1D23"
                   value={plate}
                 />
+                <p className="hidden text-sm text-slate-800 print:block">
+                  {plate.trim() || 'Não preenchido'}
+                </p>
               </div>
               <div className="space-y-2 sm:col-span-2">
                 <label
@@ -374,11 +459,15 @@ export function QuoteForm() {
                   Carro
                 </label>
                 <Input
+                  className="no-print"
                   id="vehicle-model"
                   onChange={(event) => setCar(event.target.value)}
                   placeholder="Marca e modelo do veículo"
                   value={car}
                 />
+                <p className="hidden text-sm text-slate-800 print:block">
+                  {car.trim() || 'Não preenchido'}
+                </p>
               </div>
             </div>
           </section>
@@ -491,7 +580,7 @@ export function QuoteForm() {
                         type="button"
                         variant="ghost"
                       >
-                        <Trash2 aria-hidden="true" />
+                        <Trash2 aria-hidden="true" className="cursor-pointer" />
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -527,7 +616,7 @@ export function QuoteForm() {
 
         <section className="flex flex-col gap-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-start sm:justify-between sm:p-6 print:shadow-none">
           <div className="space-y-4">
-            <label className="flex cursor-pointer items-center gap-3 text-sm font-medium text-slate-700">
+            <label className="no-print flex cursor-pointer items-center gap-3 text-sm font-medium text-slate-700">
               <input
                 checked={includeNotes}
                 className="size-4 rounded border-slate-300 accent-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700"
@@ -553,10 +642,10 @@ export function QuoteForm() {
                 />
               </div>
             )}
-            {includeNotes && notes && (
+            {includeNotes && (
               <p className="hidden text-sm text-slate-600 print:block">
                 <span className="font-semibold">Observações: </span>
-                {notes}
+                {notes.trim() || 'Não preenchido'}
               </p>
             )}
           </div>
@@ -580,15 +669,61 @@ export function QuoteForm() {
           >
             Cancelar
           </Button>
+          {quoteId && (
+            <Button
+              className="h-10"
+              name="saveAction"
+              type="submit"
+              value="save-only"
+              variant="outline"
+            >
+              Salvar
+            </Button>
+          )}
           <Button
             className="h-10 bg-slate-800 px-4 text-white hover:bg-slate-700"
+            disabled={!quoteId && isSaving}
+            name="saveAction"
             type="submit"
+            value={quoteId ? 'generate-pdf' : 'save'}
           >
-            <Printer aria-hidden="true" />
-            Salvar e gerar PDF
+            {quoteId ? (
+              <Printer aria-hidden="true" />
+            ) : isSaving ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
+            ) : null}
+            {quoteId ? 'Gerar PDF' : isSaving ? 'Salvando...' : 'Salvar'}
           </Button>
         </div>
       </form>
+
+      <AlertDialog
+        onOpenChange={setIsPdfDialogOpen}
+        open={isPdfDialogOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Orçamento salvo</AlertDialogTitle>
+            <AlertDialogDescription>
+              Deseja gerar o PDF deste orçamento agora?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setIsPdfDialogOpen(false)}>
+              Não
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-slate-800 text-white hover:bg-slate-700"
+              onClick={() => {
+                setIsPdfDialogOpen(false)
+                window.setTimeout(() => window.print(), 0)
+              }}
+            >
+              Sim, gerar PDF
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   )
 }

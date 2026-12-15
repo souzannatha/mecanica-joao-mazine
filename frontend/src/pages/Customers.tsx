@@ -21,7 +21,8 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table'
-import { customers } from '../mocks/customers'
+import type { Customer } from '../mocks/customers'
+import { quotes } from '../mocks/quotes'
 
 const PAGE_SIZE = 5
 
@@ -42,17 +43,49 @@ export function Customers() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
 
+  const customersWithQuotes = useMemo(() => {
+    const customersById = new Map<string, Customer>()
+
+    for (const quote of quotes) {
+      const identity = quote.customerId ?? normalizeText(quote.customerName)
+      const id = quote.customerId ?? `name:${identity}`
+      const existingCustomer = customersById.get(id)
+      const quoteDate = quote.createdAt.slice(0, 10)
+
+      if (
+        existingCustomer &&
+        existingCustomer.lastQuoteDate &&
+        existingCustomer.lastQuoteDate >= quoteDate
+      ) {
+        continue
+      }
+
+      customersById.set(id, {
+        id,
+        name: quote.customerName,
+        phone: quote.phone,
+        car: quote.car,
+        plate: quote.plate,
+        lastQuoteDate: quoteDate,
+      })
+    }
+
+    return [...customersById.values()].sort((first, second) =>
+      first.name.localeCompare(second.name, 'pt-BR'),
+    )
+  }, [])
+
   const filteredCustomers = useMemo(() => {
     const query = normalizeText(search.trim())
 
-    if (!query) return customers
+    if (!query) return customersWithQuotes
 
-    return customers.filter((customer) =>
+    return customersWithQuotes.filter((customer) =>
       normalizeText(
         `${customer.name} ${customer.phone} ${customer.car} ${customer.plate}`,
       ).includes(query),
     )
-  }, [search])
+  }, [customersWithQuotes, search])
 
   const pageCount = Math.ceil(filteredCustomers.length / PAGE_SIZE)
   const currentPage = Math.min(page, pageCount || 1)
@@ -159,7 +192,11 @@ export function Customers() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem
-                        render={<Link to="/quotes" />}
+                        render={
+                          <Link
+                            to={`/quotes?customerId=${encodeURIComponent(customer.id)}&customerName=${encodeURIComponent(customer.name)}`}
+                          />
+                        }
                       >
                         Ver orçamentos
                       </DropdownMenuItem>

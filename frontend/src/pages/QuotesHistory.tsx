@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FileText, Plus, Search } from 'lucide-react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '../components/ui/button'
 import {
   InputGroup,
@@ -46,6 +46,9 @@ function getQuoteTotal(quote: Quote) {
 
 export function QuotesHistory() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const customerId = searchParams.get('customerId')
+  const customerName = searchParams.get('customerName') ?? ''
   const [storedQuotes] = useState(() => [...quotes])
   const [search, setSearch] = useState('')
 
@@ -56,10 +59,18 @@ export function QuotesHistory() {
         new Date(second.createdAt).getTime() -
         new Date(first.createdAt).getTime(),
     )
+    const customerQuotes = customerId
+      ? sortedQuotes.filter(
+          (quote) =>
+            quote.customerId === customerId ||
+            (!quote.customerId &&
+              normalizeText(quote.customerName) === normalizeText(customerName)),
+        )
+      : sortedQuotes
 
-    if (!query) return sortedQuotes
+    if (!query) return customerQuotes
 
-    return sortedQuotes.filter((quote) =>
+    return customerQuotes.filter((quote) =>
       normalizeText(
         [
           quote.customerName,
@@ -70,17 +81,21 @@ export function QuotesHistory() {
         ].join(' '),
       ).includes(query),
     )
-  }, [search, storedQuotes])
+  }, [customerId, customerName, search, storedQuotes])
 
   return (
     <main className="flex flex-1 flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            Orçamentos
+            {customerId
+              ? `Orçamentos de ${customerName || 'cliente'}`
+              : 'Orçamentos'}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Consulte e edite os orçamentos salvos.
+            {customerId
+              ? 'Consulte e edite os orçamentos deste cliente.'
+              : 'Consulte e edite os orçamentos salvos.'}
           </p>
         </div>
         <Button
