@@ -22,6 +22,8 @@ const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   currency: 'BRL',
 })
 
+const PAGE_SIZE = 10
+
 function normalizeText(value: string) {
   return value
     .normalize('NFD')
@@ -51,6 +53,7 @@ export function QuotesHistory() {
   const customerName = searchParams.get('customerName') ?? ''
   const [storedQuotes] = useState(() => [...quotes])
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
 
   const filteredQuotes = useMemo(() => {
     const query = normalizeText(search.trim())
@@ -82,6 +85,22 @@ export function QuotesHistory() {
       ).includes(query),
     )
   }, [customerId, customerName, search, storedQuotes])
+
+  const pageCount = Math.ceil(filteredQuotes.length / PAGE_SIZE)
+  const currentPage = Math.min(page, pageCount || 1)
+  const pageQuotes = filteredQuotes.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  )
+  const firstItem = filteredQuotes.length
+    ? (currentPage - 1) * PAGE_SIZE + 1
+    : 0
+  const lastItem = Math.min(currentPage * PAGE_SIZE, filteredQuotes.length)
+
+  function handleSearch(value: string) {
+    setSearch(value)
+    setPage(1)
+  }
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -137,7 +156,7 @@ export function QuotesHistory() {
               <InputGroup className="h-10 max-w-lg bg-white">
                 <InputGroupInput
                   aria-label="Pesquisar orçamentos"
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => handleSearch(event.target.value)}
                   placeholder="Buscar por cliente, veículo ou peça..."
                   value={search}
                 />
@@ -175,7 +194,7 @@ export function QuotesHistory() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredQuotes.map((quote) => (
+                {pageQuotes.map((quote) => (
                   <TableRow
                     className="border-slate-100 hover:bg-stone-50/80"
                     key={quote.id}
@@ -235,12 +254,37 @@ export function QuotesHistory() {
               </TableBody>
             </Table>
 
-            <p aria-live="polite" className="mt-4 text-sm text-slate-500">
-              {filteredQuotes.length}{' '}
-              {filteredQuotes.length === 1
-                ? 'orçamento encontrado'
-                : 'orçamentos encontrados'}
-            </p>
+            <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p aria-live="polite" className="text-sm text-slate-500">
+                Exibindo {firstItem}-{lastItem} de {filteredQuotes.length}{' '}
+                {filteredQuotes.length === 1 ? 'orçamento' : 'orçamentos'}
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  aria-label="Página anterior"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  size="sm"
+                  variant="outline"
+                >
+                  Anterior
+                </Button>
+                <span className="min-w-16 text-center text-sm text-slate-600">
+                  {currentPage} / {pageCount || 1}
+                </span>
+                <Button
+                  aria-label="Próxima página"
+                  disabled={currentPage >= pageCount}
+                  onClick={() =>
+                    setPage((current) => Math.min(pageCount, current + 1))
+                  }
+                  size="sm"
+                  variant="outline"
+                >
+                  Próxima
+                </Button>
+              </div>
+            </div>
           </>
         )}
       </section>

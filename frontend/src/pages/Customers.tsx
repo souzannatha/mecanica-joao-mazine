@@ -24,7 +24,7 @@ import {
 import type { Customer } from '../mocks/customers'
 import { quotes } from '../mocks/quotes'
 
-const PAGE_SIZE = 5
+const PAGE_SIZE = 10
 
 function normalizeText(value: string) {
   return value

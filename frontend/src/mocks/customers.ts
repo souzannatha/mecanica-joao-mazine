@@ -70,6 +70,6 @@ export const customers: Customer[] = [
     phone: '(43) 99333-5566',
     car: 'Renault Sandero',
     plate: 'PAU-258',
-    lastQuoteDate: null,
+    lastQuoteDate: '2026-12-02',
   },
 ]
