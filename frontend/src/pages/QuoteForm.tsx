@@ -34,8 +34,10 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table'
+import { QuotePrintDocument } from '../components/QuotePrintDocument'
 import { customers } from '../mocks/customers'
 import { quotes, type Quote, type QuoteItem } from '../mocks/quotes'
+import { loadWorkshopSettings } from '../lib/workshop-settings'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -105,6 +107,15 @@ export function QuoteForm() {
   const { quoteId } = useParams()
   const [initialQuoteState] = useState(() => loadInitialQuote(quoteId))
   const initialQuote = initialQuoteState.quote
+  const [savedQuote, setSavedQuote] = useState(initialQuote)
+  const [loadedSettings] = useState(loadWorkshopSettings)
+  const savedQuoteIndex = savedQuote
+    ? quotes.findIndex((quote) => quote.id === savedQuote.id)
+    : -1
+  const quoteNumber =
+    savedQuoteIndex < 0
+      ? ''
+      : String(savedQuoteIndex + 1).padStart(4, '0')
   const [customerName, setCustomerName] = useState(initialQuote?.customerName ?? '')
   const [customerId, setCustomerId] = useState(initialQuote?.customerId)
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false)
@@ -214,13 +225,14 @@ export function QuoteForm() {
       quotes[savedQuoteIndex] = quote
     }
 
+    setSavedQuote(quote)
     setSavedMessage(
       quoteId
         ? 'Orçamento atualizado com sucesso.'
         : 'Orçamento salvo com sucesso.',
     )
     if (quoteId && shouldGeneratePdf) {
-      window.print()
+      window.setTimeout(() => window.print(), 0)
       return
     }
     if (quoteId) return
@@ -231,7 +243,10 @@ export function QuoteForm() {
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <form className="flex flex-1 flex-col gap-6" onSubmit={handleSave}>
+      <form
+        className="quote-editor-form flex flex-1 flex-col gap-6"
+        onSubmit={handleSave}
+      >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <Button
@@ -265,6 +280,16 @@ export function QuoteForm() {
             role="alert"
           >
             {formError}
+          </p>
+        )}
+        {loadedSettings.feedback && (
+          <p
+            aria-live="polite"
+            className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 no-print"
+            role="alert"
+          >
+            {loadedSettings.feedback} Os dados padrão da oficina serão usados
+            no documento.
           </p>
         )}
         {savedMessage && (
@@ -696,6 +721,12 @@ export function QuoteForm() {
           </Button>
         </div>
       </form>
+
+      <QuotePrintDocument
+        number={quoteNumber}
+        quote={savedQuote}
+        settings={loadedSettings.settings}
+      />
 
       <AlertDialog
         onOpenChange={setIsPdfDialogOpen}

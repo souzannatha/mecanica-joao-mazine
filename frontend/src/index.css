@@ -60,6 +60,231 @@ body {
   min-height: 100vh;
 }
 
+.quote-print-document {
+  display: none;
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    min-width: 0;
+    background: #fff !important;
+  }
+
+  .quote-editor-form {
+    display: none !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .quote-print-document,
+  .quote-print-document * {
+    visibility: visible !important;
+  }
+
+  .quote-print-document {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: block !important;
+    width: 100%;
+    color: #111;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10pt;
+    line-height: 1.35;
+  }
+
+  .quote-print-header {
+    border: 1px solid #333;
+    border-radius: 4px;
+    padding: 8px 10px 6px;
+    text-align: center;
+  }
+
+  .quote-print-brand {
+    margin: 0;
+    font-size: 22pt;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+  }
+
+  .quote-print-subtitle {
+    margin: 2px 0 5px;
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  .quote-print-contact,
+  .quote-print-business-details {
+    margin: 2px 0 0;
+    font-size: 8.5pt;
+  }
+
+  .quote-print-summary {
+    margin-top: 7px;
+    overflow: hidden;
+    border: 1px solid #333;
+    border-radius: 4px;
+  }
+
+  .quote-print-summary-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #777;
+    padding: 5px 9px;
+  }
+
+  .quote-print-summary-title h2,
+  .quote-print-summary-title p {
+    margin: 0;
+  }
+
+  .quote-print-summary-title h2 {
+    font-size: 15pt;
+    font-weight: 700;
+  }
+
+  .quote-print-summary-title p {
+    font-size: 12pt;
+    letter-spacing: 0.08em;
+  }
+
+  .quote-print-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+    row-gap: 0;
+    padding: 4px 9px 6px;
+  }
+
+  .quote-print-field {
+    margin: 0;
+    min-height: 22px;
+    border-bottom: 1px solid #aaa;
+    padding: 3px 0 1px;
+  }
+
+  .quote-print-field-wide {
+    grid-column: 1 / -1;
+  }
+
+  .quote-print-items {
+    width: 100%;
+    margin-top: 7px;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .quote-print-items th,
+  .quote-print-items td {
+    border: 1px solid #555;
+    padding: 5px 7px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .quote-print-items th {
+    background: #e8e8e8 !important;
+    font-size: 9pt;
+    font-weight: 700;
+    print-color-adjust: exact;
+  }
+
+  .quote-print-items td {
+    min-height: 27px;
+  }
+
+  .quote-print-quantity {
+    width: 13%;
+    text-align: center !important;
+  }
+
+  .quote-print-unit-price {
+    width: 20%;
+    text-align: right !important;
+  }
+
+  .quote-print-item-total {
+    width: 20%;
+    text-align: right !important;
+  }
+
+  .quote-print-notes {
+    margin: 9px 0 0;
+    border: 1px solid #aaa;
+    padding: 6px 8px;
+  }
+
+  .quote-print-footer {
+    margin-top: 10px;
+  }
+
+  .quote-print-total-row {
+    display: flex;
+    min-height: 42px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .quote-print-total-row > strong {
+    font-size: 9pt;
+  }
+
+  .quote-print-total {
+    display: flex;
+    min-width: 210px;
+    align-items: stretch;
+    border: 1px solid #555;
+  }
+
+  .quote-print-total span {
+    display: flex;
+    align-items: center;
+    background: #e8e8e8 !important;
+    padding: 7px 10px;
+    font-weight: 700;
+    print-color-adjust: exact;
+  }
+
+  .quote-print-total strong {
+    flex: 1;
+    padding: 7px 10px;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .quote-print-signatures {
+    display: flex;
+    justify-content: space-between;
+    gap: 40px;
+    margin: 44px 25px 0;
+    text-align: center;
+  }
+
+  .quote-print-signatures > div {
+    display: flex;
+    width: 42%;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 8pt;
+  }
+
+  .quote-print-signatures span {
+    width: 100%;
+    border-top: 1px solid #555;
+  }
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'Geist Variable', sans-serif;
