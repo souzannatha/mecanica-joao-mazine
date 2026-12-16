@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import {
   ArrowLeft,
   LoaderCircle,
@@ -176,11 +176,11 @@ export function QuoteForm() {
     setCustomerSearchOpen(false)
   }
 
-  async function handleSave(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError('')
     setSavedMessage('')
-    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    const submitter = event.submitter
     const shouldGeneratePdf =
       submitter instanceof HTMLButtonElement &&
       submitter.value === 'generate-pdf'
