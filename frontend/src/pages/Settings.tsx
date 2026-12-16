@@ -33,6 +33,43 @@ const initialSettings: WorkshopSettings = {
   beneficiary: 'Alexandre Aparecido Alves',
 }
 
+const settingsStorageKey = 'workshop-settings'
+
+function isWorkshopSettings(value: unknown): value is WorkshopSettings {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  return Object.keys(initialSettings).every(
+    (key) =>
+      key in value && typeof Reflect.get(value, key) === 'string',
+  )
+}
+
+function loadSettings() {
+  try {
+    const storedSettings = window.localStorage.getItem(settingsStorageKey)
+    if (storedSettings === null) {
+      return { settings: initialSettings, feedback: '' }
+    }
+
+    const parsedSettings: unknown = JSON.parse(storedSettings)
+    if (isWorkshopSettings(parsedSettings)) {
+      return { settings: parsedSettings, feedback: '' }
+    }
+  } catch {
+    return {
+      settings: initialSettings,
+      feedback: 'Não foi possível carregar as configurações salvas.',
+    }
+  }
+
+  return {
+    settings: initialSettings,
+    feedback: 'Não foi possível carregar as configurações salvas.',
+  }
+}
+
 type TextFieldProps = {
   id: string
   label: string
@@ -65,9 +102,10 @@ function TextField({
 }
 
 export function Settings() {
-  const [settings, setSettings] = useState(initialSettings)
-  const [savedSettings, setSavedSettings] = useState(initialSettings)
-  const [feedback, setFeedback] = useState('')
+  const [loadedSettings] = useState(loadSettings)
+  const [settings, setSettings] = useState(loadedSettings.settings)
+  const [savedSettings, setSavedSettings] = useState(loadedSettings.settings)
+  const [feedback, setFeedback] = useState(loadedSettings.feedback)
 
   function updateField(field: keyof WorkshopSettings, value: string) {
     setSettings((current) => ({ ...current, [field]: value }))
@@ -76,6 +114,14 @@ export function Settings() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
+    try {
+      window.localStorage.setItem(settingsStorageKey, JSON.stringify(settings))
+    } catch {
+      setFeedback('Não foi possível salvar as configurações. Tente novamente.')
+      return
+    }
+
     setSavedSettings(settings)
     setFeedback('Alterações salvas com sucesso.')
   }
@@ -98,16 +144,16 @@ export function Settings() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            className="text-slate-600"
+            className="h-10"
             onClick={handleCancel}
             type="button"
-            variant="ghost"
+            variant="outline"
           >
             <RotateCcw aria-hidden="true" />
             Cancelar
           </Button>
           <Button
-            className="bg-slate-800 text-white hover:bg-slate-700"
+            className="h-10 bg-slate-800 px-4 text-white hover:bg-slate-700"
             form="workshop-settings-form"
             type="submit"
           >
@@ -187,7 +233,7 @@ export function Settings() {
 
         <section
           aria-labelledby="address-heading"
-          className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-start-2 lg:row-start-1"
+          className="h-full rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-start-2 lg:row-start-1"
         >
           <h2
             className="mb-5 text-base font-semibold tracking-wide text-slate-900"
@@ -195,41 +241,37 @@ export function Settings() {
           >
             Endereço
           </h2>
-          <div className="grid flex-1 content-between gap-4">
+          <div className="grid gap-4">
             <TextField
               id="street"
               label="Rua / Logradouro"
               onChange={(value) => updateField('street', value)}
               value={settings.street}
             />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextField
-                id="street-number"
-                label="Número"
-                onChange={(value) => updateField('streetNumber', value)}
-                value={settings.streetNumber}
-              />
-              <TextField
-                id="neighborhood"
-                label="Bairro"
-                onChange={(value) => updateField('neighborhood', value)}
-                value={settings.neighborhood}
-              />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_5rem]">
-              <TextField
-                id="city"
-                label="Cidade"
-                onChange={(value) => updateField('city', value)}
-                value={settings.city}
-              />
-              <TextField
-                id="state"
-                label="Estado"
-                onChange={(value) => updateField('state', value)}
-                value={settings.state}
-              />
-            </div>
+            <TextField
+              id="street-number"
+              label="Número"
+              onChange={(value) => updateField('streetNumber', value)}
+              value={settings.streetNumber}
+            />
+            <TextField
+              id="neighborhood"
+              label="Bairro"
+              onChange={(value) => updateField('neighborhood', value)}
+              value={settings.neighborhood}
+            />
+            <TextField
+              id="city"
+              label="Cidade"
+              onChange={(value) => updateField('city', value)}
+              value={settings.city}
+            />
+            <TextField
+              id="state"
+              label="Estado"
+              onChange={(value) => updateField('state', value)}
+              value={settings.state}
+            />
           </div>
         </section>
 
