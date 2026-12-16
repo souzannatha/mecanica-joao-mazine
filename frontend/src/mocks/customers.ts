@@ -1,3 +1,5 @@
+import { quotes } from './quotes'
+
 export type Customer = {
   id: string
   name: string
@@ -73,3 +75,28 @@ export const customers: Customer[] = [
     lastQuoteDate: '2026-12-02',
   },
 ]
+
+function normalizeText(value: string) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR')
+}
+
+export function deleteCustomerAndQuotes(customerId: string, customerName: string) {
+  const customerIndex = customers.findIndex(
+    (customer) => customer.id === customerId,
+  )
+  if (customerIndex !== -1) customers.splice(customerIndex, 1)
+
+  const normalizedName = normalizeText(customerName)
+  for (let index = quotes.length - 1; index >= 0; index -= 1) {
+    const quote = quotes[index]
+    if (
+      quote.customerId === customerId ||
+      (!quote.customerId && normalizeText(quote.customerName) === normalizedName)
+    ) {
+      quotes.splice(index, 1)
+    }
+  }
+}

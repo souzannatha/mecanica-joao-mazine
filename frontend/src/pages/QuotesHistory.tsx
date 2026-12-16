@@ -1,8 +1,18 @@
 import { useMemo, useState } from 'react'
-import { FileText, Pencil, Plus, Printer, Search } from 'lucide-react'
+import { FileText, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '../components/ui/button'
 import { QuotePrintDocument } from '../components/QuotePrintDocument'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog'
 import {
   InputGroup,
   InputGroupAddon,
@@ -53,8 +63,9 @@ export function QuotesHistory() {
   const [searchParams] = useSearchParams()
   const customerId = searchParams.get('customerId')
   const customerName = searchParams.get('customerName') ?? ''
-  const [storedQuotes] = useState(() => [...quotes])
+  const [storedQuotes, setStoredQuotes] = useState(() => [...quotes])
   const [printQuote, setPrintQuote] = useState<Quote | null>(null)
+  const [quoteToDelete, setQuoteToDelete] = useState<Quote | null>(null)
   const [loadedSettings] = useState(loadWorkshopSettings)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -109,6 +120,17 @@ export function QuotesHistory() {
   function handlePrint(quote: Quote) {
     setPrintQuote(quote)
     window.setTimeout(() => window.print(), 0)
+  }
+
+  function handleDeleteQuote() {
+    if (!quoteToDelete) return
+
+    const quoteIndex = quotes.findIndex((quote) => quote.id === quoteToDelete.id)
+    if (quoteIndex !== -1) {
+      quotes.splice(quoteIndex, 1)
+      setStoredQuotes([...quotes])
+    }
+    setQuoteToDelete(null)
   }
 
   const printQuoteNumber = printQuote
@@ -268,6 +290,16 @@ export function QuotesHistory() {
                         >
                           <Pencil aria-hidden="true" />
                         </Button>
+                        <Button
+                          aria-label={`Excluir orçamento de ${quote.customerName}`}
+                          className="size-8 text-red-700 hover:bg-red-50 hover:text-red-800"
+                          onClick={() => setQuoteToDelete(quote)}
+                          size="icon"
+                          title="Excluir orçamento"
+                          variant="ghost"
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -324,6 +356,32 @@ export function QuotesHistory() {
         quote={printQuote}
         settings={loadedSettings.settings}
       />
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) setQuoteToDelete(null)
+        }}
+        open={quoteToDelete !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir orçamento?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {quoteToDelete
+                ? `O orçamento de ${quoteToDelete.customerName} e seus itens serão excluídos. Os demais orçamentos do cliente serão mantidos. Essa ação não pode ser desfeita.`
+                : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-700 text-white hover:bg-red-800"
+              onClick={handleDeleteQuote}
+            >
+              Excluir orçamento
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   )
 }

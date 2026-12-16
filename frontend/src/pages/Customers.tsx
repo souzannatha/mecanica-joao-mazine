@@ -1,7 +1,17 @@
 import { useMemo, useState } from 'react'
-import { MoreHorizontal, Search } from 'lucide-react'
+import { MoreHorizontal, Search, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '../components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +31,10 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table'
-import type { Customer } from '../mocks/customers'
+import {
+  deleteCustomerAndQuotes,
+  type Customer,
+} from '../mocks/customers'
 import { quotes } from '../mocks/quotes'
 
 const PAGE_SIZE = 10
@@ -42,11 +55,13 @@ function formatDate(date: string | null) {
 export function Customers() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [storedQuotes, setStoredQuotes] = useState(() => [...quotes])
+  const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null)
 
   const customersWithQuotes = useMemo(() => {
     const customersById = new Map<string, Customer>()
 
-    for (const quote of quotes) {
+    for (const quote of storedQuotes) {
       const identity = quote.customerId ?? normalizeText(quote.customerName)
       const id = quote.customerId ?? `name:${identity}`
       const existingCustomer = customersById.get(id)
@@ -73,7 +88,7 @@ export function Customers() {
     return [...customersById.values()].sort((first, second) =>
       first.name.localeCompare(second.name, 'pt-BR'),
     )
-  }, [])
+  }, [storedQuotes])
 
   const filteredCustomers = useMemo(() => {
     const query = normalizeText(search.trim())
@@ -102,6 +117,25 @@ export function Customers() {
     setSearch(value)
     setPage(1)
   }
+
+  function handleDeleteCustomer() {
+    if (!customerToDelete) return
+
+    deleteCustomerAndQuotes(customerToDelete.id, customerToDelete.name)
+    setStoredQuotes([...quotes])
+    setPage(1)
+    setCustomerToDelete(null)
+  }
+
+  const customerQuoteCount = customerToDelete
+    ? quotes.filter(
+        (quote) =>
+          quote.customerId === customerToDelete.id ||
+          (!quote.customerId &&
+            normalizeText(quote.customerName) ===
+              normalizeText(customerToDelete.name)),
+      ).length
+    : 0
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -205,6 +239,13 @@ export function Customers() {
                       >
                         Criar orçamento
                       </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="text-red-700 focus:text-red-700"
+                        onClick={() => setCustomerToDelete(customer)}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        Excluir cliente
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>
@@ -255,6 +296,34 @@ export function Customers() {
           </div>
         </div>
       </section>
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) setCustomerToDelete(null)
+        }}
+        open={customerToDelete !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir cliente?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {customerToDelete
+                ? `A exclusão de ${customerToDelete.name} também removerá ${customerQuoteCount} ${
+                    customerQuoteCount === 1 ? 'orçamento' : 'orçamentos'
+                  } e todos os itens relacionados. Essa ação não pode ser desfeita.`
+                : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-700 text-white hover:bg-red-800"
+              onClick={handleDeleteCustomer}
+            >
+              Excluir cliente
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   )
 }
