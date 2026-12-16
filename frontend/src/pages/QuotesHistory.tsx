@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { FileText, Plus, Search } from 'lucide-react'
+import { FileText, Pencil, Plus, Printer, Search } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '../components/ui/button'
+import { QuotePrintDocument } from '../components/QuotePrintDocument'
 import {
   InputGroup,
   InputGroupAddon,
@@ -16,6 +17,7 @@ import {
   TableRow,
 } from '../components/ui/table'
 import { quotes, type Quote } from '../mocks/quotes'
+import { loadWorkshopSettings } from '../lib/workshop-settings'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -52,6 +54,8 @@ export function QuotesHistory() {
   const customerId = searchParams.get('customerId')
   const customerName = searchParams.get('customerName') ?? ''
   const [storedQuotes] = useState(() => [...quotes])
+  const [printQuote, setPrintQuote] = useState<Quote | null>(null)
+  const [loadedSettings] = useState(loadWorkshopSettings)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
 
@@ -101,6 +105,18 @@ export function QuotesHistory() {
     setSearch(value)
     setPage(1)
   }
+
+  function handlePrint(quote: Quote) {
+    setPrintQuote(quote)
+    window.setTimeout(() => window.print(), 0)
+  }
+
+  const printQuoteNumber = printQuote
+    ? String(quotes.findIndex((quote) => quote.id === printQuote.id) + 1).padStart(
+        4,
+        '0',
+      )
+    : ''
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -188,7 +204,7 @@ export function QuotesHistory() {
                   <TableHead className="h-11 px-3 text-right font-semibold text-slate-700">
                     Total
                   </TableHead>
-                  <TableHead className="h-11 w-28 px-3 text-right font-semibold text-slate-700">
+                  <TableHead className="h-11 w-20 px-3 text-right font-semibold text-slate-700">
                     Ações
                   </TableHead>
                 </TableRow>
@@ -231,13 +247,28 @@ export function QuotesHistory() {
                       {currencyFormatter.format(getQuoteTotal(quote))}
                     </TableCell>
                     <TableCell className="px-3 py-4 text-right">
-                      <Button
-                        onClick={() => navigate(`/quotes/${quote.id}/edit`)}
-                        size="sm"
-                        variant="outline"
-                      >
-                        Editar
-                      </Button>
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          aria-label={`Imprimir orçamento de ${quote.customerName}`}
+                          className="size-8 text-slate-600 hover:text-slate-900"
+                          onClick={() => handlePrint(quote)}
+                          size="icon"
+                          title="Imprimir orçamento"
+                          variant="ghost"
+                        >
+                          <Printer aria-hidden="true" />
+                        </Button>
+                        <Button
+                          aria-label={`Editar orçamento de ${quote.customerName}`}
+                          className="size-8 text-slate-600 hover:text-slate-900"
+                          onClick={() => navigate(`/quotes/${quote.id}/edit`)}
+                          size="icon"
+                          title="Editar orçamento"
+                          variant="ghost"
+                        >
+                          <Pencil aria-hidden="true" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -288,6 +319,11 @@ export function QuotesHistory() {
           </>
         )}
       </section>
+      <QuotePrintDocument
+        number={printQuoteNumber}
+        quote={printQuote}
+        settings={loadedSettings.settings}
+      />
     </main>
   )
 }
