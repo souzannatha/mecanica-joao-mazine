@@ -8,6 +8,7 @@ export type QuoteItem = {
 export type Quote = {
   id: string
   customerId?: string
+  vehicleId?: string
   createdAt: string
   customerName: string
   phone: string
@@ -25,6 +26,7 @@ export const quotes: Quote[] = [
   {
     id: 'quote-rioner-1',
     customerId: '1',
+    vehicleId: 'vehicle-1-bmw',
     createdAt: '2026-11-26T10:30:00',
     customerName: 'Rioner',
     phone: '(43) 99999-1234',
@@ -44,6 +46,7 @@ export const quotes: Quote[] = [
   {
     id: 'quote-rioner-2',
     customerId: '1',
+    vehicleId: 'vehicle-1-honda',
     createdAt: '2026-09-14T15:20:00',
     customerName: 'Rioner',
     phone: '(43) 99999-1234',
@@ -62,6 +65,7 @@ export const quotes: Quote[] = [
   {
     id: 'quote-eduardo-1',
     customerId: '2',
+    vehicleId: 'vehicle-2-fiesta',
     createdAt: '2026-11-26T09:10:00',
     customerName: 'Eduardo Silva',
     phone: '(43) 98888-5678',
@@ -81,6 +85,7 @@ export const quotes: Quote[] = [
   {
     id: 'quote-eduardo-2',
     customerId: '2',
+    vehicleId: 'vehicle-2-gol',
     createdAt: '2026-10-08T14:45:00',
     customerName: 'Eduardo Silva',
     phone: '(43) 98888-5678',
@@ -318,3 +323,13 @@ export const quotes: Quote[] = [
     notes: '',
   },
 ]
+
+export function upsertQuote(quote: Quote) {
+  const quoteIndex = quotes.findIndex((entry) => entry.id === quote.id)
+  if (quoteIndex === -1) {
+    quotes.push(quote)
+    return
+  }
+
+  quotes[quoteIndex] = quote
+}

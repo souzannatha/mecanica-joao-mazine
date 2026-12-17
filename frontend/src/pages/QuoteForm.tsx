@@ -35,8 +35,16 @@ import {
   TableRow,
 } from '../components/ui/table'
 import { QuotePrintDocument } from '../components/QuotePrintDocument'
-import { customers } from '../mocks/customers'
-import { quotes, type Quote, type QuoteItem } from '../mocks/quotes'
+import {
+  customers,
+  getCustomerVehicles,
+} from '../mocks/customers'
+import {
+  quotes,
+  upsertQuote,
+  type Quote,
+  type QuoteItem,
+} from '../mocks/quotes'
 import { loadWorkshopSettings } from '../lib/workshop-settings'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
@@ -119,6 +127,14 @@ export function QuoteForm() {
   const [customerName, setCustomerName] = useState(initialQuote?.customerName ?? '')
   const [customerId, setCustomerId] = useState(initialQuote?.customerId)
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false)
+  const [vehicleId, setVehicleId] = useState(() => {
+    if (initialQuote?.vehicleId) return initialQuote.vehicleId
+    if (!initialQuote?.customerId) return undefined
+    return getCustomerVehicles(initialQuote.customerId).find(
+      (vehicle) =>
+        vehicle.car === initialQuote.car && vehicle.plate === initialQuote.plate,
+    )?.id
+  })
   const [phone, setPhone] = useState(formatPhone(initialQuote?.phone ?? ''))
   const [address, setAddress] = useState(initialQuote?.address ?? '')
   const [city, setCity] = useState(initialQuote?.city ?? 'Cornélio Procópio')
@@ -136,6 +152,9 @@ export function QuoteForm() {
   const [savedMessage, setSavedMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isPdfDialogOpen, setIsPdfDialogOpen] = useState(false)
+  const [isZeroTotalDialogOpen, setIsZeroTotalDialogOpen] = useState(false)
+  const [shouldGeneratePdfAfterZero, setShouldGeneratePdfAfterZero] =
+    useState(false)
 
   const matchingCustomers = useMemo(() => {
     const query = normalizeText(customerName.trim())
@@ -145,6 +164,11 @@ export function QuoteForm() {
       normalizeText(customer.name).includes(query),
     )
   }, [customerName, customerSearchOpen])
+
+  const customerVehicles = useMemo(
+    () => (customerId ? getCustomerVehicles(customerId) : []),
+    [customerId],
+  )
 
   const total = items.reduce((sum, item) => {
     const quantity = Number(item.quantity) || 0
@@ -171,20 +195,23 @@ export function QuoteForm() {
     setCustomerName(customer.name)
     setCustomerId(customer.id)
     setPhone(formatPhone(customer.phone))
-    setCar(customer.car)
-    setPlate(formatPlate(customer.plate))
+    const [firstVehicle] = getCustomerVehicles(customer.id)
+    setVehicleId(firstVehicle?.id)
+    setCar(firstVehicle?.car ?? '')
+    setPlate(formatPlate(firstVehicle?.plate ?? ''))
     setCustomerSearchOpen(false)
   }
 
-  async function handleSave(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setFormError('')
-    setSavedMessage('')
-    const submitter = event.submitter
-    const shouldGeneratePdf =
-      submitter instanceof HTMLButtonElement &&
-      submitter.value === 'generate-pdf'
+  function selectVehicle(vehicleId: string) {
+    const vehicle = customerVehicles.find((entry) => entry.id === vehicleId)
+    if (!vehicle) return
 
+    setVehicleId(vehicle.id)
+    setCar(vehicle.car)
+    setPlate(formatPlate(vehicle.plate))
+  }
+
+  async function persistQuote(shouldGeneratePdf: boolean) {
     if (!quoteId) {
       setIsSaving(true)
       await new Promise<void>((resolve) => {
@@ -194,12 +221,8 @@ export function QuoteForm() {
 
     const quote: Quote = {
       id: quoteId ?? crypto.randomUUID(),
-      customerId:
-        customerId ??
-        customers.find(
-          (customer) =>
-            normalizeText(customer.name) === normalizeText(customerName.trim()),
-        )?.id,
+      customerId,
+      vehicleId,
       createdAt: initialQuote?.createdAt ?? new Date().toISOString(),
       customerName: customerName.trim(),
       phone: phone.trim(),
@@ -212,18 +235,11 @@ export function QuoteForm() {
         ...item,
         description: item.description.trim(),
       })),
-      includeNotes,
+      includeNotes: total === 0 || includeNotes,
       notes: notes.trim(),
     }
 
-    const savedQuoteIndex = quotes.findIndex(
-      (savedQuote) => savedQuote.id === quote.id,
-    )
-    if (savedQuoteIndex === -1) {
-      quotes.push(quote)
-    } else {
-      quotes[savedQuoteIndex] = quote
-    }
+    upsertQuote(quote)
 
     setSavedQuote(quote)
     setSavedMessage(
@@ -239,6 +255,39 @@ export function QuoteForm() {
 
     setIsSaving(false)
     setIsPdfDialogOpen(true)
+  }
+
+  function handleSave(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFormError('')
+    setSavedMessage('')
+
+    if (!customerId) {
+      setFormError('Selecione um cliente cadastrado para montar o orçamento.')
+      return
+    }
+    if (!vehicleId) {
+      setFormError('Selecione o veículo deste cliente para montar o orçamento.')
+      return
+    }
+    if (!car.trim() || !plate.trim()) {
+      setFormError('Informe o modelo e a placa do veículo.')
+      return
+    }
+
+    const submitter = event.submitter
+    const shouldGeneratePdf =
+      submitter instanceof HTMLButtonElement &&
+      submitter.value === 'generate-pdf'
+
+    if (Number(total.toFixed(2)) === 0) {
+      setShouldGeneratePdfAfterZero(shouldGeneratePdf)
+      setIncludeNotes(true)
+      setIsZeroTotalDialogOpen(true)
+      return
+    }
+
+    void persistQuote(shouldGeneratePdf)
   }
 
   return (
@@ -331,10 +380,13 @@ export function QuoteForm() {
                     onChange={(event) => {
                       setCustomerName(event.target.value)
                       setCustomerId(undefined)
+                      setVehicleId(undefined)
+                      setCar('')
+                      setPlate('')
                       setCustomerSearchOpen(true)
                     }}
                     onFocus={() => setCustomerSearchOpen(true)}
-                    placeholder="Pesquisar ou informar nome do cliente"
+                    placeholder="Pesquisar cliente cadastrado"
                     required
                     value={customerName}
                   />
@@ -359,7 +411,10 @@ export function QuoteForm() {
                             {customer.name}
                           </span>
                           <span className="text-xs text-slate-500">
-                            {customer.phone} · {customer.car} ({customer.plate})
+                            {customer.phone} · {getCustomerVehicles(customer.id).length}{' '}
+                            {getCustomerVehicles(customer.id).length === 1
+                              ? 'veículo'
+                              : 'veículos'}
                           </span>
                         </button>
                       </li>
@@ -437,6 +492,38 @@ export function QuoteForm() {
               Contato e veículo
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2 sm:col-span-2">
+                <label
+                  className="text-sm font-medium text-slate-800"
+                  htmlFor="vehicle-select"
+                >
+                  Veículo <span className="text-red-700">*</span>
+                </label>
+                <select
+                  className="no-print h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-slate-400"
+                  disabled={!customerId}
+                  id="vehicle-select"
+                  onChange={(event) => selectVehicle(event.target.value)}
+                  required
+                  value={vehicleId ?? ''}
+                >
+                  <option value="">
+                    {customerId
+                      ? 'Selecione um veículo'
+                      : 'Selecione um cliente primeiro'}
+                  </option>
+                  {customerVehicles.map((vehicle) => (
+                    <option key={vehicle.id} value={vehicle.id}>
+                      {vehicle.car} - {vehicle.plate}
+                    </option>
+                  ))}
+                </select>
+                {!customerId && (
+                  <p className="text-xs text-slate-500">
+                    O veículo precisa estar vinculado ao cliente.
+                  </p>
+                )}
+              </div>
               <div className="space-y-2">
                 <label
                   className="text-sm font-medium text-slate-800"
@@ -751,6 +838,55 @@ export function QuoteForm() {
               }}
             >
               Sim, gerar PDF
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        onOpenChange={setIsZeroTotalDialogOpen}
+        open={isZeroTotalDialogOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Informe o motivo do orçamento zerado</AlertDialogTitle>
+            <AlertDialogDescription>
+              Para salvar um orçamento de R$ 0,00, informe o motivo nas
+              observações. Essa informação será incluída no orçamento.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <label
+              className="text-sm font-medium text-slate-800"
+              htmlFor="zero-total-reason"
+            >
+              Motivo <span className="text-red-700">*</span>
+            </label>
+            <textarea
+              autoFocus
+              className="min-h-24 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              id="zero-total-reason"
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Descreva o motivo do orçamento sem cobrança..."
+              required
+              value={notes}
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => setIsZeroTotalDialogOpen(false)}
+            >
+              Voltar ao orçamento
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-slate-800 text-white hover:bg-slate-700"
+              disabled={!notes.trim() || isSaving}
+              onClick={() => {
+                setIsZeroTotalDialogOpen(false)
+                void persistQuote(shouldGeneratePdfAfterZero)
+              }}
+            >
+              {isSaving ? 'Salvando...' : 'Salvar orçamento'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

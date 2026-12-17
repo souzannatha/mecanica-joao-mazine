@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { MoreHorizontal, Search, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Plus, Search, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '../components/ui/button'
 import {
@@ -23,6 +23,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '../components/ui/input-group'
+import { Input } from '../components/ui/input'
 import {
   Table,
   TableBody,
@@ -32,8 +33,13 @@ import {
   TableRow,
 } from '../components/ui/table'
 import {
+  customers,
   deleteCustomerAndQuotes,
+  deleteVehicle,
+  getCustomerVehicles,
   type Customer,
+  type Vehicle,
+  upsertVehicle,
 } from '../mocks/customers'
 import { quotes } from '../mocks/quotes'
 
@@ -52,40 +58,40 @@ function formatDate(date: string | null) {
   return new Intl.DateTimeFormat('pt-BR').format(new Date(`${date}T12:00:00`))
 }
 
+type CustomerRow = Customer & {
+  vehicles: Vehicle[]
+}
+
 export function Customers() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [storedQuotes, setStoredQuotes] = useState(() => [...quotes])
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null)
+  const [customerForVehicles, setCustomerForVehicles] = useState<Customer | null>(null)
+  const [vehicleToEdit, setVehicleToEdit] = useState<Vehicle | null>(null)
+  const [vehicleToDelete, setVehicleToDelete] = useState<Vehicle | null>(null)
+  const [vehicleCar, setVehicleCar] = useState('')
+  const [vehiclePlate, setVehiclePlate] = useState('')
 
-  const customersWithQuotes = useMemo(() => {
-    const customersById = new Map<string, Customer>()
+  const customersWithQuotes = useMemo<CustomerRow[]>(() => {
+    return customers.map((customer) => {
+      const customerQuotes = storedQuotes.filter(
+        (quote) =>
+          quote.customerId === customer.id ||
+          (!quote.customerId &&
+            normalizeText(quote.customerName) === normalizeText(customer.name)),
+      )
+      const lastQuoteDate = customerQuotes
+        .map((quote) => quote.createdAt.slice(0, 10))
+        .sort()
+        .at(-1) ?? null
 
-    for (const quote of storedQuotes) {
-      const identity = quote.customerId ?? normalizeText(quote.customerName)
-      const id = quote.customerId ?? `name:${identity}`
-      const existingCustomer = customersById.get(id)
-      const quoteDate = quote.createdAt.slice(0, 10)
-
-      if (
-        existingCustomer &&
-        existingCustomer.lastQuoteDate &&
-        existingCustomer.lastQuoteDate >= quoteDate
-      ) {
-        continue
+      return {
+        ...customer,
+        vehicles: getCustomerVehicles(customer.id),
+        lastQuoteDate,
       }
-
-      customersById.set(id, {
-        id,
-        name: quote.customerName,
-        phone: quote.phone,
-        car: quote.car,
-        plate: quote.plate,
-        lastQuoteDate: quoteDate,
-      })
-    }
-
-    return [...customersById.values()].sort((first, second) =>
+    }).sort((first, second) =>
       first.name.localeCompare(second.name, 'pt-BR'),
     )
   }, [storedQuotes])
@@ -97,7 +103,9 @@ export function Customers() {
 
     return customersWithQuotes.filter((customer) =>
       normalizeText(
-        `${customer.name} ${customer.phone} ${customer.car} ${customer.plate}`,
+        `${customer.name} ${customer.phone} ${customer.vehicles
+          .map((vehicle) => `${vehicle.car} ${vehicle.plate}`)
+          .join(' ')}`,
       ).includes(query),
     )
   }, [customersWithQuotes, search])
@@ -116,6 +124,38 @@ export function Customers() {
   function handleSearch(value: string) {
     setSearch(value)
     setPage(1)
+  }
+
+  function openVehicleForm(customer: Customer, vehicle?: Vehicle) {
+    setCustomerForVehicles(customer)
+    setVehicleToEdit(vehicle ?? null)
+    setVehicleCar(vehicle?.car ?? '')
+    setVehiclePlate(vehicle?.plate ?? '')
+  }
+
+  function handleSaveVehicle() {
+    if (!customerForVehicles) return
+
+    upsertVehicle({
+      id: vehicleToEdit?.id,
+      customerId: customerForVehicles.id,
+      car: vehicleCar.trim(),
+      plate: vehiclePlate.trim().toUpperCase(),
+    })
+    setStoredQuotes([...quotes])
+    setPage(1)
+    setCustomerForVehicles(null)
+    setVehicleToEdit(null)
+    setVehicleCar('')
+    setVehiclePlate('')
+  }
+
+  function handleDeleteVehicle() {
+    if (!vehicleToDelete) return
+
+    deleteVehicle(vehicleToDelete.id)
+    setStoredQuotes([...quotes])
+    setVehicleToDelete(null)
   }
 
   function handleDeleteCustomer() {
@@ -204,8 +244,18 @@ export function Customers() {
                   {customer.phone}
                 </TableCell>
                 <TableCell className="px-3 py-4 text-slate-600">
-                  <span>{customer.car}</span>
-                  <span className="ml-2 text-slate-500">({customer.plate})</span>
+                  {customer.vehicles.length ? (
+                    <div className="flex flex-col gap-1">
+                      {customer.vehicles.map((vehicle) => (
+                        <span key={vehicle.id}>
+                          {vehicle.car}{' '}
+                          <span className="text-slate-500">({vehicle.plate})</span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-slate-400">Nenhum veículo</span>
+                  )}
                 </TableCell>
                 <TableCell className="px-3 py-4 text-slate-600">
                   {formatDate(customer.lastQuoteDate)}
@@ -224,7 +274,16 @@ export function Customers() {
                     >
                       <MoreHorizontal aria-hidden="true" className="size-5" />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                    <DropdownMenuContent
+                      align="end"
+                      className="w-52 min-w-52"
+                    >
+                      <DropdownMenuItem
+                        onClick={() => openVehicleForm(customer)}
+                      >
+                        <Plus aria-hidden="true" />
+                        Gerenciar veículos
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         render={
                           <Link
@@ -320,6 +379,124 @@ export function Customers() {
               onClick={handleDeleteCustomer}
             >
               Excluir cliente
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) {
+            setCustomerForVehicles(null)
+            setVehicleToEdit(null)
+            setVehicleCar('')
+            setVehiclePlate('')
+          }
+        }}
+        open={customerForVehicles !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Veículos de {customerForVehicles?.name ?? 'cliente'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Cadastre ou edite os veículos vinculados a este cliente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {customerForVehicles && (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                {getCustomerVehicles(customerForVehicles.id).map((vehicle) => (
+                  <div
+                    className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2"
+                    key={vehicle.id}
+                  >
+                    <span className="text-sm text-slate-700">
+                      {vehicle.car} <span className="text-slate-500">({vehicle.plate})</span>
+                    </span>
+                    <div className="flex gap-1">
+                      <Button
+                        onClick={() => openVehicleForm(customerForVehicles, vehicle)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        Editar
+                      </Button>
+                      <Button
+                        aria-label={`Excluir veículo ${vehicle.car}`}
+                        onClick={() => setVehicleToDelete(vehicle)}
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <Trash2 aria-hidden="true" className="text-red-700" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-800" htmlFor="vehicle-car">
+                    Modelo
+                  </label>
+                  <Input
+                    id="vehicle-car"
+                    onChange={(event) => setVehicleCar(event.target.value)}
+                    placeholder="Marca e modelo"
+                    value={vehicleCar}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-800" htmlFor="vehicle-plate">
+                    Placa
+                  </label>
+                  <Input
+                    id="vehicle-plate"
+                    onChange={(event) =>
+                      setVehiclePlate(event.target.value.toUpperCase())
+                    }
+                    placeholder="ABC-1234"
+                    value={vehiclePlate}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Fechar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={!vehicleCar.trim() || !vehiclePlate.trim()}
+              onClick={handleSaveVehicle}
+            >
+              {vehicleToEdit ? 'Salvar veículo' : 'Adicionar veículo'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) setVehicleToDelete(null)
+        }}
+        open={vehicleToDelete !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir veículo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {vehicleToDelete
+                ? `A exclusão de ${vehicleToDelete.car} (${vehicleToDelete.plate}) também removerá os orçamentos vinculados a este veículo.`
+                : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-700 text-white hover:bg-red-800"
+              onClick={handleDeleteVehicle}
+            >
+              Excluir veículo
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
