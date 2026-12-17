@@ -1,5 +1,5 @@
 import Fastify from "fastify";
 
-export const app = Fastify({ logger: true });
+export const app = Fastify({ logger: false });
 
 app.get("/api/v1/health", async () => ({ status: "ok" }));
