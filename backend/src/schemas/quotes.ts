@@ -6,7 +6,7 @@ const quoteItemSchema = z.object({
     .number()
     .positive()
     .max(100_000)
-    .refine((value) => Number.isInteger(value * 1000), "Use no máximo três casas decimais."),
+    .int("A quantidade deve ser um número inteiro."),
   description: z.string().trim().min(1).max(300),
   unitPrice: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 });

@@ -4,11 +4,7 @@ import { brazilianStateSchema } from "./shared.ts";
 const phoneSchema = z
   .string()
   .trim()
-  .min(10)
-  .max(20)
-  .refine((value) => /^[+()\d\s.-]+$/.test(value) && value.replace(/\D/g, "").length >= 10 && value.replace(/\D/g, "").length <= 13, {
-    message: "Informe um telefone brasileiro válido.",
-  });
+  .regex(/^\(\d{2}\) \d{5}-\d{4}$/, "Informe o telefone no formato (99) 99999-9999.");
 
 const customerFields = {
   name: z.string().trim().min(1).max(120),
@@ -18,7 +14,11 @@ const customerFields = {
   state: brazilianStateSchema.optional(),
 };
 
-export const createCustomerSchema = z.object(customerFields);
+export const createCustomerSchema = z.object({
+  ...customerFields,
+  city: customerFields.city.default("Cornélio Procópio"),
+  state: customerFields.state.default("PR"),
+});
 
 export const updateCustomerSchema = z
   .object({
@@ -36,7 +36,10 @@ export const createVehicleSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}$/, "Informe uma placa válida."),
+    .regex(/^[A-Z]{3}-?[0-9][0-9]{3}$|^[A-Z]{3}[0-9][A-Z][0-9]{2}$/, "Informe uma placa válida.")
+    .transform((value) =>
+      /^[A-Z]{3}[0-9]{4}$/.test(value) ? `${value.slice(0, 3)}-${value.slice(3)}` : value,
+    ),
 });
 
 export const updateVehicleSchema = createVehicleSchema

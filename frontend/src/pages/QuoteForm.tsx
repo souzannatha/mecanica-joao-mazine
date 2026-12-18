@@ -81,9 +81,9 @@ function formatPhone(value: string) {
   const areaCode = digits.slice(0, 2)
   const subscriber = digits.slice(2)
   const prefixLength = digits.length === 11 ? 5 : 4
-  if (subscriber.length <= prefixLength) return `(${areaCode})${subscriber}`
+  if (subscriber.length <= prefixLength) return `(${areaCode}) ${subscriber}`
 
-  return `(${areaCode})${subscriber.slice(0, prefixLength)}-${subscriber.slice(prefixLength)}`
+  return `(${areaCode}) ${subscriber.slice(0, prefixLength)}-${subscriber.slice(prefixLength)}`
 }
 
 function formatPlate(value: string) {
@@ -626,7 +626,7 @@ export function QuoteForm() {
                   className="no-print"
                   id="customer-phone"
                   onChange={(event) => setPhone(formatPhone(event.target.value))}
-                  placeholder="(00)00000-0000"
+                  placeholder="(00) 00000-0000"
                   type="tel"
                   value={phone}
                 />
@@ -735,7 +735,7 @@ export function QuoteForm() {
                           updateItem(item.id, 'quantity', event.target.value)
                         }
                         required
-                        step="0.001"
+                        step="1"
                         type="number"
                         value={item.quantity}
                       />

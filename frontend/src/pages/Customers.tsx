@@ -50,6 +50,42 @@ import {
 
 const PAGE_SIZE = 10
 
+function formatPhone(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 11)
+  if (digits.length <= 2) return digits ? `(${digits}` : ''
+
+  const areaCode = digits.slice(0, 2)
+  const subscriber = digits.slice(2)
+  if (subscriber.length <= 5) return `(${areaCode}) ${subscriber}`
+
+  return `(${areaCode}) ${subscriber.slice(0, 5)}-${subscriber.slice(5)}`
+}
+
+function formatPlate(value: string) {
+  const characters = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7)
+  if (/^[A-Z]{4}/.test(characters)) {
+    return `${characters.slice(0, 4)}${characters.slice(4).replace(/\D/g, '')}`
+  }
+
+  const firstThreeLetters = characters.slice(0, 3).replace(/[^A-Z]/g, '')
+  const fourthCharacter = characters.slice(3, 4).replace(/\D/g, '')
+  const isMercosul = /^[A-Z]$/.test(characters.slice(4, 5))
+
+  if (isMercosul) {
+    const fifthLetter = characters.slice(4, 5)
+    const lastDigits = characters.slice(5, 7).replace(/\D/g, '')
+    return `${firstThreeLetters}${fourthCharacter}${fifthLetter}${lastDigits}`
+  }
+
+  const remainingDigits = characters.slice(4, 7).replace(/\D/g, '')
+  const plate = `${firstThreeLetters}${fourthCharacter}${remainingDigits}`
+  return plate.length > 3 ? `${plate.slice(0, 3)}-${plate.slice(3)}` : plate
+}
+
+function isValidVehiclePlate(value: string) {
+  return /^[A-Z]{3}-[0-9]{4}$/.test(value) || /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(value)
+}
+
 function formatDate(date: string | null) {
   if (!date) return 'Sem orçamento'
 
@@ -153,8 +189,8 @@ export function Customers() {
       name: customer?.name ?? '',
       phone: customer?.phone ?? '',
       address: customer?.address ?? '',
-      city: customer?.city ?? '',
-      state: customer?.state ?? '',
+      city: customer?.city ?? (customer ? '' : 'Cornélio Procópio'),
+      state: customer?.state ?? (customer ? '' : 'PR'),
     })
     setCustomerFormOpen(true)
     setErrorMessage('')
@@ -534,6 +570,7 @@ export function Customers() {
               <Input
                 autoComplete="name"
                 id="customer-form-name"
+                maxLength={120}
                 onChange={(event) =>
                   setCustomerForm((current) => ({
                     ...current,
@@ -557,11 +594,14 @@ export function Customers() {
                 onChange={(event) =>
                   setCustomerForm((current) => ({
                     ...current,
-                    phone: event.target.value,
+                    phone: formatPhone(event.target.value),
                   }))
                 }
+                maxLength={15}
+                pattern="\(\d{2}\) \d{5}-\d{4}"
                 required
                 type="tel"
+                title="Use o formato (99) 99999-9999."
                 value={customerForm.phone}
               />
             </div>
@@ -575,6 +615,7 @@ export function Customers() {
               <Input
                 autoComplete="street-address"
                 id="customer-form-address"
+                maxLength={200}
                 onChange={(event) =>
                   setCustomerForm((current) => ({
                     ...current,
@@ -595,6 +636,7 @@ export function Customers() {
                 <Input
                   autoComplete="address-level2"
                   id="customer-form-city"
+                  maxLength={100}
                   onChange={(event) =>
                     setCustomerForm((current) => ({
                       ...current,
@@ -738,7 +780,9 @@ export function Customers() {
                   <Input
                     id="vehicle-car"
                     onChange={(event) => setVehicleCar(event.target.value)}
+                    maxLength={100}
                     placeholder="Marca e modelo"
+                    required
                     value={vehicleCar}
                   />
                 </div>
@@ -749,9 +793,13 @@ export function Customers() {
                   <Input
                     id="vehicle-plate"
                     onChange={(event) =>
-                      setVehiclePlate(event.target.value.toUpperCase())
+                      setVehiclePlate(formatPlate(event.target.value))
                     }
+                    maxLength={8}
+                    pattern="([A-Z]{3}-[0-9]{4}|[A-Z]{3}[0-9][A-Z][0-9]{2})"
                     placeholder="ABC-1234"
+                    required
+                    title="Use o formato ABC-1234."
                     value={vehiclePlate}
                   />
                 </div>
@@ -761,7 +809,12 @@ export function Customers() {
           <AlertDialogFooter>
             <AlertDialogCancel>Fechar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={!vehicleCar.trim() || !vehiclePlate.trim() || isSaving}
+              disabled={
+                !vehicleCar.trim() ||
+                vehicleCar.trim().length > 100 ||
+                !isValidVehiclePlate(vehiclePlate) ||
+                isSaving
+              }
               onClick={handleSaveVehicle}
             >
               {isSaving

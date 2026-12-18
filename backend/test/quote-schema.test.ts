@@ -20,6 +20,10 @@ test("quote creation requires at least one valid item", () => {
     ...validQuote,
     items: [{ quantity: 0, description: "Item", unitPrice: -1 }],
   }).success).toBe(false);
+  expect(createQuoteSchema.safeParse({
+    ...validQuote,
+    items: [{ quantity: 1.5, description: "Item", unitPrice: 100 }],
+  }).success).toBe(false);
 });
 
 test("quote PATCH requires at least one field", () => {

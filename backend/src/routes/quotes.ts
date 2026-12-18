@@ -19,6 +19,8 @@ import { db } from "../db/index.ts";
 import { auditEvents, customers, quoteItems, quotes, vehicles, workshopSettings } from "../db/schema.ts";
 import { sendError, sendValidationError } from "../http/errors.ts";
 import { calculateQuoteItems, type QuoteItemInput } from "../lib/quote-money.ts";
+import { getQuoteCustomerProfileChanges } from "../lib/quote-customer-profile.ts";
+import { updateCustomerSchema } from "../schemas/customers.ts";
 import {
   createQuoteSchema,
   patchQuoteSchema,
@@ -236,6 +238,27 @@ export async function quoteRoutes(app: FastifyInstance) {
         .limit(1);
       if (!vehicle) return { error: "vehicle" as const };
 
+      const customerChanges = getQuoteCustomerProfileChanges(parsed.data, customer, customer);
+      if (Object.keys(customerChanges).length) {
+        const parsedCustomerChanges = updateCustomerSchema.safeParse(customerChanges);
+        if (!parsedCustomerChanges.success) {
+          return { error: "customer_validation" as const, validationError: parsedCustomerChanges.error };
+        }
+        const [updatedCustomer] = await transaction
+          .update(customers)
+          .set({ ...parsedCustomerChanges.data, updatedAt: new Date() })
+          .where(eq(customers.id, customer.id))
+          .returning();
+        await transaction.insert(auditEvents).values({
+          entityType: "customer",
+          action: "updated",
+          entityId: customer.id,
+          customerId: customer.id,
+          userId: request.user.sub,
+          changes: { before: customer, after: updatedCustomer },
+        });
+      }
+
       const [created] = await transaction
         .insert(quotes)
         .values({
@@ -273,6 +296,7 @@ export async function quoteRoutes(app: FastifyInstance) {
       });
       return { quoteId: created.id };
     });
+    if (result.error === "customer_validation") return sendValidationError(reply, result.validationError);
     if (result.error === "customer") return sendError(reply, 404, "NOT_FOUND", "Cliente não encontrado.");
     if (result.error === "vehicle") {
       return sendError(reply, 400, "INVALID_RELATION", "O veículo deve pertencer ao cliente selecionado.");
@@ -317,6 +341,28 @@ export async function quoteRoutes(app: FastifyInstance) {
       }
       const notes = input.notes ?? existing.notes;
       if (calculated.subtotal === 0 && !notes.trim()) return { error: "zero_total" as const };
+      const contactBaseline = customerId === existing.customerId ? existing : customer;
+      const customerChanges = getQuoteCustomerProfileChanges(input, contactBaseline, customer);
+      if (Object.keys(customerChanges).length) {
+        const parsedCustomerChanges = updateCustomerSchema.safeParse(customerChanges);
+        if (!parsedCustomerChanges.success) {
+          return { error: "customer_validation" as const, validationError: parsedCustomerChanges.error };
+        }
+        const [updatedCustomer] = await transaction
+          .update(customers)
+          .set({ ...parsedCustomerChanges.data, updatedAt: new Date() })
+          .where(eq(customers.id, customer.id))
+          .returning();
+        await transaction.insert(auditEvents).values({
+          entityType: "customer",
+          action: "updated",
+          entityId: customer.id,
+          customerId: customer.id,
+          userId,
+          changes: { before: customer, after: updatedCustomer },
+        });
+      }
+
       const [updated] = await transaction
         .update(quotes)
         .set({
@@ -369,6 +415,7 @@ export async function quoteRoutes(app: FastifyInstance) {
     const parsed = replaceQuoteSchema.safeParse(request.body);
     if (!parsed.success) return sendValidationError(reply, parsed.error);
     const updated = await updateQuote(params.data.id, parsed.data, request.user.sub);
+    if (updated.error === "customer_validation") return sendValidationError(reply, updated.validationError);
     if (updated.error === "quote") return sendError(reply, 404, "NOT_FOUND", "Orçamento não encontrado.");
     if (updated.error === "customer") return sendError(reply, 404, "NOT_FOUND", "Cliente não encontrado.");
     if (updated.error === "vehicle") return sendError(reply, 400, "INVALID_RELATION", "O veículo deve pertencer ao cliente selecionado.");
@@ -384,6 +431,7 @@ export async function quoteRoutes(app: FastifyInstance) {
     const parsed = patchQuoteSchema.safeParse(request.body);
     if (!parsed.success) return sendValidationError(reply, parsed.error);
     const updated = await updateQuote(params.data.id, parsed.data, request.user.sub);
+    if (updated.error === "customer_validation") return sendValidationError(reply, updated.validationError);
     if (updated.error === "quote") return sendError(reply, 404, "NOT_FOUND", "Orçamento não encontrado.");
     if (updated.error === "customer") return sendError(reply, 404, "NOT_FOUND", "Cliente não encontrado.");
     if (updated.error === "vehicle") return sendError(reply, 400, "INVALID_RELATION", "O veículo deve pertencer ao cliente selecionado.");
