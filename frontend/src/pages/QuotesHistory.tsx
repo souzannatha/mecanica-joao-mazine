@@ -28,6 +28,7 @@ import {
 } from '../components/ui/table'
 import { getApiErrorMessage } from '../lib/api'
 import { deleteQuote, listQuotes, toQuoteView } from '../lib/quotes-api'
+import { printQuotePdf } from '../lib/quote-print'
 import type { Quote } from '../mocks/quotes'
 import { loadWorkshopSettings } from '../lib/workshop-settings'
 
@@ -112,7 +113,7 @@ export function QuotesHistory() {
 
   function handlePrint(quote: Quote) {
     setPrintQuote(quote)
-    window.setTimeout(() => window.print(), 0)
+    printQuotePdf(quote)
   }
 
   async function handleDeleteQuote() {

@@ -50,6 +50,7 @@ import {
   toQuoteView,
   updateQuote,
 } from '../lib/quotes-api'
+import { printQuotePdf } from '../lib/quote-print'
 import type { Quote, QuoteItem } from '../mocks/quotes'
 import { loadWorkshopSettings } from '../lib/workshop-settings'
 
@@ -331,7 +332,7 @@ export function QuoteForm() {
           : 'Orçamento salvo com sucesso.',
       )
       if (activeQuoteId && shouldGeneratePdf) {
-        window.setTimeout(() => window.print(), 0)
+        printQuotePdf(saved)
       } else if (!activeQuoteId) {
         setIsPdfDialogOpen(true)
       }
@@ -931,7 +932,13 @@ export function QuoteForm() {
               className="bg-slate-800 text-white hover:bg-slate-700"
               onClick={() => {
                 setIsPdfDialogOpen(false)
-                window.setTimeout(() => window.print(), 0)
+                if (savedQuote) {
+                  printQuotePdf(savedQuote)
+                } else {
+                  setFormError(
+                    'Não foi possível gerar o PDF porque o orçamento não está carregado.',
+                  )
+                }
               }}
             >
               Sim, gerar PDF

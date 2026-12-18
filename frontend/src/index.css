@@ -122,7 +122,8 @@ body {
   }
 
   .quote-print-contact,
-  .quote-print-business-details {
+  .quote-print-business-details,
+  .quote-print-payment-details {
     margin: 2px 0 0;
     font-size: 8.5pt;
   }

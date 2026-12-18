@@ -51,6 +51,12 @@ export function QuotePrintDocument({
       sum + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0),
     0,
   )
+  const paymentDetails = [
+    settings.pixKey.trim() ? `Chave PIX: ${settings.pixKey.trim()}` : '',
+    settings.beneficiary.trim()
+      ? `Beneficiário: ${settings.beneficiary.trim()}`
+      : '',
+  ].filter((detail) => detail !== '')
 
   return (
     <article aria-label="Orçamento para impressão" className="quote-print-document">
@@ -66,6 +72,11 @@ export function QuotePrintDocument({
           <br />
           {formatAddress(settings)}
         </p>
+        {paymentDetails.length > 0 && (
+          <p className="quote-print-payment-details">
+            {paymentDetails.join(' | ')}
+          </p>
+        )}
       </header>
 
       <section aria-label="Dados do orçamento" className="quote-print-summary">
