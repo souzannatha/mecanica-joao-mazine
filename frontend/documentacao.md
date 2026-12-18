@@ -28,13 +28,15 @@ Os orçamentos são armazenados em um array mock em `src/mocks/quotes.ts`. A tel
 
 | Caminho | Página |
 | --- | --- |
-| `/` | Lista de páginas para teste manual |
+| `/` | Redireciona para o login |
 | `/login` | Login |
 | `/quotes` | Histórico de orçamentos |
 | `/quotes/new` | Criação de orçamento |
 | `/quotes/:quoteId/edit` | Edição de orçamento |
 | `/customers` | Clientes |
 | `/settings` | Configurações |
+
+As rotas de clientes, orçamentos e configurações exigem sessão autenticada. O frontend usa Axios com `withCredentials` para a API REST em `/api/v1`; configure `VITE_API_BASE_URL` com a URL base completa (por exemplo, `http://localhost:3333/api/v1`) quando a API não estiver nesse endereço. Login, restauração/renovação de sessão e logout usam cookies `HttpOnly` definidos pelo backend. A opção “Manter conectado” controla a duração da sessão no backend; nenhum token é armazenado em Web Storage.
 
 ## Estrutura de pastas
 

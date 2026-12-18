@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
+import cookie from "@fastify/cookie";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
 import { and, eq, gt, isNull } from "drizzle-orm";
@@ -21,12 +22,18 @@ app.register(cors, {
   origin(origin, callback) {
     callback(null, origin === undefined || allowedOrigins.has(origin));
   },
+  credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type"],
   maxAge: 600,
 });
+app.register(cookie);
 app.register(jwt, {
   secret: env.ACCESS_TOKEN_SECRET,
+  cookie: {
+    cookieName: "accessToken",
+    signed: false,
+  },
   sign: { expiresIn: "15m" },
 });
 app.register(rateLimit, {
@@ -42,7 +49,7 @@ app.register(rateLimit, {
 
 app.decorate("authenticate", async (request, reply) => {
   try {
-    await request.jwtVerify();
+    await request.jwtVerify({ onlyCookie: true });
   } catch {
     return sendError(reply, 401, "UNAUTHORIZED", "Autenticação necessária.");
   }

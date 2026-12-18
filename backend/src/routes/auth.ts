@@ -1,17 +1,59 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { authSessions, users } from "../db/schema.ts";
 import { db } from "../db/index.ts";
+import { env } from "../env/index.ts";
 import { sendError, sendValidationError } from "../http/errors.ts";
-import { loginSchema, refreshSchema } from "../schemas/auth.ts";
+import { loginSchema } from "../schemas/auth.ts";
 
 const accessTokenExpiresIn = 15 * 60;
+const refreshTokenCookieMaxAge = 7 * 24 * 60 * 60;
+const accessTokenCookieName = "accessToken";
+const refreshTokenCookieName = "refreshToken";
 const sessionDurationMs = {
   browser: 12 * 60 * 60 * 1000,
   remembered: 7 * 24 * 60 * 60 * 1000,
 };
+const secureCookies = env.NODE_ENV === "production";
+
+function setAuthCookies(
+  reply: FastifyReply,
+  accessToken: string,
+  refreshToken: string,
+  rememberMe: boolean,
+) {
+  reply.setCookie(accessTokenCookieName, accessToken, {
+    httpOnly: true,
+    secure: secureCookies,
+    sameSite: "lax",
+    path: "/api/v1",
+    maxAge: accessTokenExpiresIn,
+  });
+  reply.setCookie(refreshTokenCookieName, refreshToken, {
+    httpOnly: true,
+    secure: secureCookies,
+    sameSite: "lax",
+    path: "/api/v1/auth",
+    ...(rememberMe ? { maxAge: refreshTokenCookieMaxAge } : {}),
+  });
+}
+
+function clearAuthCookies(reply: FastifyReply) {
+  reply.clearCookie(accessTokenCookieName, {
+    httpOnly: true,
+    secure: secureCookies,
+    sameSite: "lax",
+    path: "/api/v1",
+  });
+  reply.clearCookie(refreshTokenCookieName, {
+    httpOnly: true,
+    secure: secureCookies,
+    sameSite: "lax",
+    path: "/api/v1/auth",
+  });
+}
 
 function hashRefreshToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -42,10 +84,25 @@ function userResponse(user: { id: string; name: string; email: string }) {
 }
 
 export async function authRoutes(app: FastifyInstance) {
+  const loginRateLimit = app.createRateLimit({
+    max: 5,
+    timeWindow: "15 minutes",
+  });
+
   app.post(
     "/auth/login",
-    { config: { rateLimit: { max: 5, timeWindow: "15 minutes" } } },
     async (request, reply) => {
+      const rateLimit = await loginRateLimit(request);
+      if (!rateLimit.isAllowed && rateLimit.isExceeded) {
+        reply.header("retry-after", rateLimit.ttlInSeconds);
+        return sendError(
+          reply,
+          429,
+          "RATE_LIMITED",
+          "Limite de tentativas excedido. Tente novamente mais tarde.",
+        );
+      }
+
       const parsed = loginSchema.safeParse(request.body);
       if (!parsed.success) return sendValidationError(reply, parsed.error);
 
@@ -71,12 +128,9 @@ export async function authRoutes(app: FastifyInstance) {
         expiresAt,
       });
 
-      return reply.code(200).send({
-        accessToken,
-        refreshToken,
-        expiresIn: accessTokenExpiresIn,
-        user: userResponse(user),
-      });
+      await loginRateLimit(request, { refund: true });
+      setAuthCookies(reply, accessToken, refreshToken, rememberMe);
+      return reply.code(200).send({ user: userResponse(user) });
     },
   );
 
@@ -86,14 +140,18 @@ export async function authRoutes(app: FastifyInstance) {
       .set({ revokedAt: new Date() })
       .where(and(eq(authSessions.id, request.user.sessionId), isNull(authSessions.revokedAt)));
 
+    clearAuthCookies(reply);
     return reply.code(204).send();
   });
 
   app.post("/auth/refresh", async (request, reply) => {
-    const parsed = refreshSchema.safeParse(request.body);
-    if (!parsed.success) return sendValidationError(reply, parsed.error);
+    const refreshToken = request.cookies[refreshTokenCookieName];
+    if (!refreshToken) {
+      clearAuthCookies(reply);
+      return sendError(reply, 401, "UNAUTHORIZED", "Refresh token inválido ou expirado.");
+    }
 
-    const tokenHash = hashRefreshToken(parsed.data.refreshToken);
+    const tokenHash = hashRefreshToken(refreshToken);
     const now = new Date();
     const [session] = await db
       .select({
@@ -115,7 +173,10 @@ export async function authRoutes(app: FastifyInstance) {
       )
       .limit(1);
 
-    if (!session) return sendError(reply, 401, "UNAUTHORIZED", "Refresh token inválido ou expirado.");
+    if (!session) {
+      clearAuthCookies(reply);
+      return sendError(reply, 401, "UNAUTHORIZED", "Refresh token inválido ou expirado.");
+    }
 
     const nextRefreshToken = createRefreshToken();
     const nextTokenHash = hashRefreshToken(nextRefreshToken);
@@ -138,14 +199,13 @@ export async function authRoutes(app: FastifyInstance) {
       )
       .returning({ id: authSessions.id });
 
-    if (!rotated) return sendError(reply, 401, "UNAUTHORIZED", "Refresh token inválido ou expirado.");
+    if (!rotated) {
+      clearAuthCookies(reply);
+      return sendError(reply, 401, "UNAUTHORIZED", "Refresh token inválido ou expirado.");
+    }
 
-    return reply.code(200).send({
-      accessToken,
-      refreshToken: nextRefreshToken,
-      expiresIn: accessTokenExpiresIn,
-      user: userResponse(session),
-    });
+    setAuthCookies(reply, accessToken, nextRefreshToken, session.rememberMe);
+    return reply.code(200).send({ user: userResponse(session) });
   });
 
   app.get("/auth/me", { preHandler: app.authenticate }, async (request, reply) => {

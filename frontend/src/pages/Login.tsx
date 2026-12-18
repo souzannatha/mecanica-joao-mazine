@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import { ArrowRight, CarFront, Eye, EyeOff, Wrench } from 'lucide-react'
 import loginImage from '@/images/img-login.avif'
+import { useAuth } from '@/contexts/useAuth'
+import { getApiErrorMessage } from '@/lib/api'
 import { Button } from '../components/ui/button'
 
 interface LoginFormValues {
@@ -11,16 +13,12 @@ interface LoginFormValues {
   rememberMe: boolean
 }
 
-const mockCredentials = {
-  email: 'lucilealves@gmail.com',
-  password: 'senha123',
-}
-
 const inputClassName =
   'h-12 w-full rounded-xl border border-stone-300 bg-white px-4 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-stone-400 focus:border-slate-500 focus:ring-4 focus:ring-slate-900/5'
 
 export function Login() {
   const navigate = useNavigate()
+  const { login } = useAuth()
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const {
     clearErrors,
@@ -36,20 +34,23 @@ export function Login() {
     },
   })
 
-  const onSubmit = ({ email, password }: LoginFormValues) => {
-    const isValidLogin =
-      email.trim().toLowerCase() === mockCredentials.email &&
-      password === mockCredentials.password
-
-    if (!isValidLogin) {
+  const onSubmit = async ({
+    email,
+    password,
+    rememberMe,
+  }: LoginFormValues) => {
+    try {
+      await login({ email: email.trim(), password, rememberMe })
+      navigate('/customers', { replace: true })
+    } catch (error) {
       setError('root', {
-        type: 'credentials',
-        message: 'email ou senha incorretas',
+        type: 'server',
+        message: getApiErrorMessage(
+          error,
+          'Não foi possível entrar. Tente novamente.',
+        ),
       })
-      return
     }
-
-    navigate('/customers')
   }
 
   return (

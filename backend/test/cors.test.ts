@@ -7,20 +7,20 @@ process.env.CORS_ORIGINS = "";
 
 const { app } = await import("../src/app.ts");
 
-test("CORS accepts the local Vite origin and authorization preflight", async () => {
+test("CORS accepts the local Vite origin with credentialed requests", async () => {
   const response = await app.inject({
     method: "OPTIONS",
     url: "/api/v1/auth/login",
     headers: {
       origin: "http://localhost:5173",
       "access-control-request-method": "POST",
-      "access-control-request-headers": "authorization,content-type",
+      "access-control-request-headers": "content-type",
     },
   });
 
   expect(response.statusCode).toBe(204);
   expect(response.headers["access-control-allow-origin"]).toBe("http://localhost:5173");
-  expect(String(response.headers["access-control-allow-headers"])).toMatch(/Authorization/i);
+  expect(response.headers["access-control-allow-credentials"]).toBe("true");
   expect(String(response.headers["access-control-allow-headers"])).toMatch(/Content-Type/i);
 });
 

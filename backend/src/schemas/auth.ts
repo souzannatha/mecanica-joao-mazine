@@ -5,7 +5,3 @@ export const loginSchema = z.object({
   password: z.string().min(1),
   rememberMe: z.boolean().default(false),
 });
-
-export const refreshSchema = z.object({
-  refreshToken: z.string().min(1),
-});

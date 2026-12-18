@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { CarFront, LogOut, Menu, Power } from 'lucide-react'
 import { Link, NavLink, useNavigate } from 'react-router'
+import { useAuth } from '@/contexts/useAuth'
+import { getApiErrorMessage } from '@/lib/api'
 import { Button } from './ui/button'
 import {
   AlertDialog,
@@ -31,12 +33,34 @@ const navigationLinks = [
 
 export function Header() {
   const navigate = useNavigate()
+  const { logout } = useAuth()
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+
+  const handleLogout = async () => {
+    setIsLoggingOut(true)
+    setLogoutError(null)
+    try {
+      await logout()
+      setLogoutDialogOpen(false)
+      navigate('/login', { replace: true })
+    } catch (error) {
+      setLogoutError(
+        getApiErrorMessage(error, 'Não foi possível encerrar a sessão.'),
+      )
+    } finally {
+      setIsLoggingOut(false)
+    }
+  }
 
   return (
     <header className="border-b border-slate-200 bg-stone-50 print:hidden">
       <AlertDialog
-        onOpenChange={setLogoutDialogOpen}
+        onOpenChange={(open) => {
+          setLogoutDialogOpen(open)
+          if (!open) setLogoutError(null)
+        }}
         open={logoutDialogOpen}
       >
         <div className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center px-4 py-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-6 lg:px-8">
@@ -147,14 +171,23 @@ export function Header() {
               <AlertDialogDescription>
                 Você será direcionado para a tela de login. Deseja continuar?
               </AlertDialogDescription>
+              {logoutError && (
+                <p aria-live="polite" className="text-sm text-red-700" role="alert">
+                  {logoutError}
+                </p>
+              )}
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Não, continuar conectado</AlertDialogCancel>
               <AlertDialogAction
                 className="bg-slate-800 text-white hover:bg-slate-700"
-                onClick={() => navigate('/login')}
+                disabled={isLoggingOut}
+                onClick={(event) => {
+                  event.preventDefault()
+                  void handleLogout()
+                }}
               >
-                Sim, encerrar
+                {isLoggingOut ? 'Encerrando...' : 'Sim, encerrar'}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
