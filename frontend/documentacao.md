@@ -22,9 +22,9 @@
 
 ## Rotas atuais
 
-As páginas são registradas declarativamente em `src/App.tsx`. O histórico, a criação e a edição de orçamentos já estão implementados; as demais páginas podem continuar em desenvolvimento.
+As páginas são registradas declarativamente em `src/App.tsx`. Clientes, veículos e orçamentos são carregados e persistidos pela API REST do backend. O histórico e a lista usam a paginação e a pesquisa da API; o formulário permite criar e editar orçamentos.
 
-Os orçamentos são armazenados em um array mock em `src/mocks/quotes.ts`. A tela de histórico lista os registros durante a sessão; os dados são reiniciados ao recarregar a página. O formulário permite editá-los ou abrir a impressão do navegador para exportar em PDF.
+As chamadas Axios e os tipos/conversores dos contratos ficam em `src/lib/customers-api.ts` e `src/lib/quotes-api.ts`. Configure `VITE_API_BASE_URL` para apontar ao backend quando ele não estiver no endereço padrão descrito acima. A impressão do orçamento continua usando a impressão do navegador para exportar em PDF.
 
 | Caminho | Página |
 | --- | --- |
@@ -54,6 +54,8 @@ frontend/
     │       ├── dropdown-menu.tsx
     │       └── button.tsx
     ├── lib/
+    │   ├── customers-api.ts
+    │   ├── quotes-api.ts
     │   └── utils.ts
     ├── mocks/
     │   ├── customers.ts

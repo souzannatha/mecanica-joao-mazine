@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
-import { MoreHorizontal, Plus, Search, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import type { SubmitEvent } from 'react'
+import { MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '../components/ui/button'
 import {
@@ -32,25 +33,22 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table'
+import { getApiErrorMessage } from '../lib/api'
 import {
-  customers,
-  deleteCustomerAndQuotes,
+  createCustomer,
+  createVehicle,
+  deleteCustomer,
   deleteVehicle,
-  getCustomerVehicles,
+  fetchCustomerPage,
+  updateCustomer,
+  updateVehicle,
   type Customer,
+  type CustomerInput,
+  type CustomerWithVehicles,
   type Vehicle,
-  upsertVehicle,
-} from '../mocks/customers'
-import { quotes } from '../mocks/quotes'
+} from '../lib/customers-api'
 
 const PAGE_SIZE = 10
-
-function normalizeText(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('pt-BR')
-}
 
 function formatDate(date: string | null) {
   if (!date) return 'Sem orçamento'
@@ -58,124 +56,230 @@ function formatDate(date: string | null) {
   return new Intl.DateTimeFormat('pt-BR').format(new Date(`${date}T12:00:00`))
 }
 
-type CustomerRow = Customer & {
-  vehicles: Vehicle[]
+type CustomerFormValues = {
+  name: string
+  phone: string
+  address: string
+  city: string
+  state: string
 }
 
 export function Customers() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const [storedQuotes, setStoredQuotes] = useState(() => [...quotes])
+  const [customerRows, setCustomerRows] = useState<CustomerWithVehicles[]>([])
+  const [totalCustomers, setTotalCustomers] = useState(0)
+  const [pageCount, setPageCount] = useState(0)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null)
-  const [customerForVehicles, setCustomerForVehicles] = useState<Customer | null>(null)
+  const [customerForVehicles, setCustomerForVehicles] =
+    useState<CustomerWithVehicles | null>(null)
+  const [customerToEdit, setCustomerToEdit] = useState<Customer | null>(null)
+  const [customerFormOpen, setCustomerFormOpen] = useState(false)
+  const [customerForm, setCustomerForm] = useState<CustomerFormValues>({
+    name: '',
+    phone: '',
+    address: '',
+    city: '',
+    state: '',
+  })
   const [vehicleToEdit, setVehicleToEdit] = useState<Vehicle | null>(null)
   const [vehicleToDelete, setVehicleToDelete] = useState<Vehicle | null>(null)
   const [vehicleCar, setVehicleCar] = useState('')
   const [vehiclePlate, setVehiclePlate] = useState('')
 
-  const customersWithQuotes = useMemo<CustomerRow[]>(() => {
-    return customers.map((customer) => {
-      const customerQuotes = storedQuotes.filter(
-        (quote) =>
-          quote.customerId === customer.id ||
-          (!quote.customerId &&
-            normalizeText(quote.customerName) === normalizeText(customer.name)),
-      )
-      const lastQuoteDate = customerQuotes
-        .map((quote) => quote.createdAt.slice(0, 10))
-        .sort()
-        .at(-1) ?? null
-
-      return {
-        ...customer,
-        vehicles: getCustomerVehicles(customer.id),
-        lastQuoteDate,
+  const loadPage = useCallback(
+    async (signal?: AbortSignal, searchValue = search, pageValue = page) => {
+      setIsLoading(true)
+      setErrorMessage('')
+      try {
+        const { rows, pagination } = await fetchCustomerPage(
+          searchValue,
+          pageValue,
+          signal,
+        )
+        setCustomerRows(rows)
+        setTotalCustomers(pagination.total)
+        setPageCount(pagination.totalPages)
+      } catch (error) {
+        if (signal?.aborted) return
+        setErrorMessage(
+          getApiErrorMessage(error, 'Não foi possível carregar os clientes.'),
+        )
+      } finally {
+        if (!signal?.aborted) setIsLoading(false)
       }
-    }).sort((first, second) =>
-      first.name.localeCompare(second.name, 'pt-BR'),
-    )
-  }, [storedQuotes])
-
-  const filteredCustomers = useMemo(() => {
-    const query = normalizeText(search.trim())
-
-    if (!query) return customersWithQuotes
-
-    return customersWithQuotes.filter((customer) =>
-      normalizeText(
-        `${customer.name} ${customer.phone} ${customer.vehicles
-          .map((vehicle) => `${vehicle.car} ${vehicle.plate}`)
-          .join(' ')}`,
-      ).includes(query),
-    )
-  }, [customersWithQuotes, search])
-
-  const pageCount = Math.ceil(filteredCustomers.length / PAGE_SIZE)
-  const currentPage = Math.min(page, pageCount || 1)
-  const pageCustomers = filteredCustomers.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
+    },
+    [page, search],
   )
-  const firstItem = filteredCustomers.length
-    ? (currentPage - 1) * PAGE_SIZE + 1
-    : 0
-  const lastItem = Math.min(currentPage * PAGE_SIZE, filteredCustomers.length)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchCustomerPage(search, page, controller.signal)
+      .then(({ rows, pagination }) => {
+        setCustomerRows(rows)
+        setTotalCustomers(pagination.total)
+        setPageCount(pagination.totalPages)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setErrorMessage(
+          getApiErrorMessage(error, 'Não foi possível carregar os clientes.'),
+        )
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false)
+      })
+    return () => controller.abort()
+  }, [page, search])
+
+  const currentPage = Math.min(page, pageCount || 1)
+  const firstItem = totalCustomers ? (currentPage - 1) * PAGE_SIZE + 1 : 0
+  const lastItem = Math.min(currentPage * PAGE_SIZE, totalCustomers)
+  const pageCustomers = customerRows
 
   function handleSearch(value: string) {
+    setIsLoading(true)
+    setErrorMessage('')
     setSearch(value)
     setPage(1)
   }
 
-  function openVehicleForm(customer: Customer, vehicle?: Vehicle) {
+  function openCustomerForm(customer?: Customer) {
+    setCustomerToEdit(customer ?? null)
+    setCustomerForm({
+      name: customer?.name ?? '',
+      phone: customer?.phone ?? '',
+      address: customer?.address ?? '',
+      city: customer?.city ?? '',
+      state: customer?.state ?? '',
+    })
+    setCustomerFormOpen(true)
+    setErrorMessage('')
+  }
+
+  function openVehicleForm(customer: CustomerWithVehicles, vehicle?: Vehicle) {
     setCustomerForVehicles(customer)
     setVehicleToEdit(vehicle ?? null)
     setVehicleCar(vehicle?.car ?? '')
     setVehiclePlate(vehicle?.plate ?? '')
+    setErrorMessage('')
   }
 
-  function handleSaveVehicle() {
+  async function handleSaveCustomer(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setIsSaving(true)
+    setErrorMessage('')
+    const input: CustomerInput = {
+      name: customerForm.name.trim(),
+      phone: customerForm.phone.trim(),
+      address: customerForm.address.trim() || null,
+      city: customerForm.city.trim() || null,
+      state: customerForm.state.trim().toUpperCase() || null,
+    }
+
+    try {
+      if (customerToEdit) {
+        await updateCustomer(customerToEdit.id, input)
+      } else {
+        await createCustomer({
+          ...input,
+          address: input.address ?? undefined,
+          city: input.city ?? undefined,
+          state: input.state ?? undefined,
+        })
+      }
+      setCustomerFormOpen(false)
+      setCustomerToEdit(null)
+      setSearch('')
+      setPage(1)
+      await loadPage(undefined, '', 1)
+    } catch (error) {
+      setErrorMessage(
+        getApiErrorMessage(error, 'Não foi possível salvar o cliente.'),
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function handleSaveVehicle() {
     if (!customerForVehicles) return
 
-    upsertVehicle({
-      id: vehicleToEdit?.id,
-      customerId: customerForVehicles.id,
-      car: vehicleCar.trim(),
-      plate: vehiclePlate.trim().toUpperCase(),
-    })
-    setStoredQuotes([...quotes])
-    setPage(1)
-    setCustomerForVehicles(null)
-    setVehicleToEdit(null)
-    setVehicleCar('')
-    setVehiclePlate('')
+    setIsSaving(true)
+    setErrorMessage('')
+    try {
+      const input = {
+        car: vehicleCar.trim(),
+        plate: vehiclePlate.trim().toUpperCase(),
+      }
+      if (vehicleToEdit) {
+        await updateVehicle(customerForVehicles.id, vehicleToEdit.id, input)
+      } else {
+        await createVehicle(customerForVehicles.id, input)
+      }
+      await loadPage()
+      setCustomerForVehicles(null)
+      setVehicleToEdit(null)
+      setVehicleCar('')
+      setVehiclePlate('')
+    } catch (error) {
+      setErrorMessage(
+        getApiErrorMessage(error, 'Não foi possível salvar o veículo.'),
+      )
+    } finally {
+      setIsSaving(false)
+    }
   }
 
-  function handleDeleteVehicle() {
+  async function handleDeleteVehicle() {
     if (!vehicleToDelete) return
 
-    deleteVehicle(vehicleToDelete.id)
-    setStoredQuotes([...quotes])
-    setVehicleToDelete(null)
+    setIsSaving(true)
+    setErrorMessage('')
+    try {
+      await deleteVehicle(vehicleToDelete.customerId, vehicleToDelete.id)
+      setVehicleToDelete(null)
+      setCustomerForVehicles((current) =>
+        current
+          ? {
+              ...current,
+              vehicles: current.vehicles.filter(
+                (vehicle) => vehicle.id !== vehicleToDelete.id,
+              ),
+            }
+          : current,
+      )
+      await loadPage()
+    } catch (error) {
+      setErrorMessage(
+        getApiErrorMessage(error, 'Não foi possível excluir o veículo.'),
+      )
+    } finally {
+      setIsSaving(false)
+    }
   }
 
-  function handleDeleteCustomer() {
+  async function handleDeleteCustomer() {
     if (!customerToDelete) return
 
-    deleteCustomerAndQuotes(customerToDelete.id, customerToDelete.name)
-    setStoredQuotes([...quotes])
-    setPage(1)
-    setCustomerToDelete(null)
+    setIsSaving(true)
+    setErrorMessage('')
+    try {
+      await deleteCustomer(customerToDelete.id)
+      setCustomerToDelete(null)
+      setPage(1)
+      await loadPage(undefined, search, 1)
+    } catch (error) {
+      setErrorMessage(
+        getApiErrorMessage(error, 'Não foi possível excluir o cliente.'),
+      )
+    } finally {
+      setIsSaving(false)
+    }
   }
-
-  const customerQuoteCount = customerToDelete
-    ? quotes.filter(
-        (quote) =>
-          quote.customerId === customerToDelete.id ||
-          (!quote.customerId &&
-            normalizeText(quote.customerName) ===
-              normalizeText(customerToDelete.name)),
-      ).length
-    : 0
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -188,7 +292,24 @@ export function Customers() {
             Consulte os clientes e os veículos cadastrados.
           </p>
         </div>
+        <Button
+          className="h-10 bg-slate-800 px-4 text-white hover:bg-slate-700"
+          onClick={() => openCustomerForm()}
+        >
+          <Plus aria-hidden="true" />
+          Novo cliente
+        </Button>
       </div>
+
+      {errorMessage && (
+        <p
+          aria-live="polite"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          role="alert"
+        >
+          {errorMessage}
+        </p>
+      )}
 
       <section
         aria-label="Lista de clientes"
@@ -285,6 +406,12 @@ export function Customers() {
                         Gerenciar veículos
                       </DropdownMenuItem>
                       <DropdownMenuItem
+                        onClick={() => openCustomerForm(customer)}
+                      >
+                        <Pencil aria-hidden="true" />
+                        Editar cliente
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
                         render={
                           <Link
                             to={`/quotes?customerId=${encodeURIComponent(customer.id)}&customerName=${encodeURIComponent(customer.name)}`}
@@ -294,7 +421,11 @@ export function Customers() {
                         Ver orçamentos
                       </DropdownMenuItem>
                       <DropdownMenuItem
-                        render={<Link to="/quotes/new" />}
+                        render={
+                          <Link
+                            to={`/quotes/new?customerId=${encodeURIComponent(customer.id)}&customerName=${encodeURIComponent(customer.name)}`}
+                          />
+                        }
                       >
                         Criar orçamento
                       </DropdownMenuItem>
@@ -310,7 +441,16 @@ export function Customers() {
                 </TableCell>
               </TableRow>
             ))}
-            {pageCustomers.length === 0 && (
+            {isLoading ? (
+              <TableRow>
+                <TableCell
+                  className="h-28 text-center text-slate-500"
+                  colSpan={5}
+                >
+                  Carregando clientes...
+                </TableCell>
+              </TableRow>
+            ) : pageCustomers.length === 0 && (
               <TableRow>
                 <TableCell
                   className="h-28 text-center text-slate-500"
@@ -325,14 +465,17 @@ export function Customers() {
 
         <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
           <p aria-live="polite" className="text-sm text-slate-500">
-            Exibindo {firstItem}-{lastItem} de {filteredCustomers.length}{' '}
-            {filteredCustomers.length === 1 ? 'cliente' : 'clientes'}
+            Exibindo {firstItem}-{lastItem} de {totalCustomers}{' '}
+            {totalCustomers === 1 ? 'cliente' : 'clientes'}
           </p>
           <div className="flex items-center justify-end gap-2">
             <Button
               aria-label="Página anterior"
-              disabled={currentPage <= 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={currentPage <= 1 || isLoading}
+              onClick={() => {
+                setIsLoading(true)
+                setPage((current) => Math.max(1, current - 1))
+              }}
               size="sm"
               variant="outline"
             >
@@ -343,10 +486,11 @@ export function Customers() {
             </span>
             <Button
               aria-label="Próxima página"
-              disabled={currentPage >= pageCount}
-              onClick={() =>
+              disabled={currentPage >= pageCount || isLoading}
+              onClick={() => {
+                setIsLoading(true)
                 setPage((current) => Math.min(pageCount, current + 1))
-              }
+              }}
               size="sm"
               variant="outline"
             >
@@ -355,6 +499,146 @@ export function Customers() {
           </div>
         </div>
       </section>
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) {
+            setCustomerFormOpen(false)
+            setCustomerToEdit(null)
+            setErrorMessage('')
+          }
+        }}
+        open={customerFormOpen}
+      >
+        <AlertDialogContent className="max-h-[90vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {customerToEdit ? 'Editar cliente' : 'Novo cliente'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Informe os dados de contato e endereço do cliente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {errorMessage && (
+            <p className="text-sm text-red-800" role="alert">
+              {errorMessage}
+            </p>
+          )}
+          <form className="space-y-4" onSubmit={handleSaveCustomer}>
+            <div className="space-y-2">
+              <label
+                className="text-sm font-medium text-slate-800"
+                htmlFor="customer-form-name"
+              >
+                Nome
+              </label>
+              <Input
+                autoComplete="name"
+                id="customer-form-name"
+                onChange={(event) =>
+                  setCustomerForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
+                }
+                required
+                value={customerForm.name}
+              />
+            </div>
+            <div className="space-y-2">
+              <label
+                className="text-sm font-medium text-slate-800"
+                htmlFor="customer-form-phone"
+              >
+                Telefone
+              </label>
+              <Input
+                autoComplete="tel"
+                id="customer-form-phone"
+                onChange={(event) =>
+                  setCustomerForm((current) => ({
+                    ...current,
+                    phone: event.target.value,
+                  }))
+                }
+                required
+                type="tel"
+                value={customerForm.phone}
+              />
+            </div>
+            <div className="space-y-2">
+              <label
+                className="text-sm font-medium text-slate-800"
+                htmlFor="customer-form-address"
+              >
+                Endereço
+              </label>
+              <Input
+                autoComplete="street-address"
+                id="customer-form-address"
+                onChange={(event) =>
+                  setCustomerForm((current) => ({
+                    ...current,
+                    address: event.target.value,
+                  }))
+                }
+                value={customerForm.address}
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[1fr_5rem]">
+              <div className="space-y-2">
+                <label
+                  className="text-sm font-medium text-slate-800"
+                  htmlFor="customer-form-city"
+                >
+                  Cidade
+                </label>
+                <Input
+                  autoComplete="address-level2"
+                  id="customer-form-city"
+                  onChange={(event) =>
+                    setCustomerForm((current) => ({
+                      ...current,
+                      city: event.target.value,
+                    }))
+                  }
+                  value={customerForm.city}
+                />
+              </div>
+              <div className="space-y-2">
+                <label
+                  className="text-sm font-medium text-slate-800"
+                  htmlFor="customer-form-state"
+                >
+                  Estado
+                </label>
+                <Input
+                  autoComplete="address-level1"
+                  className="uppercase"
+                  id="customer-form-state"
+                  maxLength={2}
+                  onChange={(event) =>
+                    setCustomerForm((current) => ({
+                      ...current,
+                      state: event.target.value.toUpperCase(),
+                    }))
+                  }
+                  value={customerForm.state}
+                />
+              </div>
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isSaving}>Cancelar</AlertDialogCancel>
+              <Button
+                className="bg-slate-800 text-white hover:bg-slate-700"
+                disabled={isSaving}
+                type="submit"
+              >
+                {isSaving ? 'Salvando...' : 'Salvar cliente'}
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog
         onOpenChange={(open) => {
           if (!open) setCustomerToDelete(null)
@@ -366,16 +650,20 @@ export function Customers() {
             <AlertDialogTitle>Excluir cliente?</AlertDialogTitle>
             <AlertDialogDescription>
               {customerToDelete
-                ? `A exclusão de ${customerToDelete.name} também removerá ${customerQuoteCount} ${
-                    customerQuoteCount === 1 ? 'orçamento' : 'orçamentos'
-                  } e todos os itens relacionados. Essa ação não pode ser desfeita.`
+                ? `A exclusão de ${customerToDelete.name} também removerá seus veículos, orçamentos e itens relacionados. Essa ação não pode ser desfeita.`
                 : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {errorMessage && (
+            <p className="text-sm text-red-800" role="alert">
+              {errorMessage}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               className="bg-red-700 text-white hover:bg-red-800"
+              disabled={isSaving}
               onClick={handleDeleteCustomer}
             >
               Excluir cliente
@@ -403,10 +691,15 @@ export function Customers() {
               Cadastre ou edite os veículos vinculados a este cliente.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {errorMessage && (
+            <p className="text-sm text-red-800" role="alert">
+              {errorMessage}
+            </p>
+          )}
           {customerForVehicles && (
             <div className="space-y-4">
               <div className="space-y-2">
-                {getCustomerVehicles(customerForVehicles.id).map((vehicle) => (
+                {customerForVehicles.vehicles.map((vehicle) => (
                   <div
                     className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2"
                     key={vehicle.id}
@@ -429,6 +722,7 @@ export function Customers() {
                         size="icon"
                         type="button"
                         variant="ghost"
+                        disabled={isSaving}
                       >
                         <Trash2 aria-hidden="true" className="text-red-700" />
                       </Button>
@@ -467,10 +761,14 @@ export function Customers() {
           <AlertDialogFooter>
             <AlertDialogCancel>Fechar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={!vehicleCar.trim() || !vehiclePlate.trim()}
+              disabled={!vehicleCar.trim() || !vehiclePlate.trim() || isSaving}
               onClick={handleSaveVehicle}
             >
-              {vehicleToEdit ? 'Salvar veículo' : 'Adicionar veículo'}
+              {isSaving
+                ? 'Salvando...'
+                : vehicleToEdit
+                  ? 'Salvar veículo'
+                  : 'Adicionar veículo'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -486,14 +784,20 @@ export function Customers() {
             <AlertDialogTitle>Excluir veículo?</AlertDialogTitle>
             <AlertDialogDescription>
               {vehicleToDelete
-                ? `A exclusão de ${vehicleToDelete.car} (${vehicleToDelete.plate}) também removerá os orçamentos vinculados a este veículo.`
+                ? `A exclusão de ${vehicleToDelete.car} (${vehicleToDelete.plate}) também removerá os orçamentos vinculados a este veículo. Essa ação não pode ser desfeita.`
                 : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {errorMessage && (
+            <p className="text-sm text-red-800" role="alert">
+              {errorMessage}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               className="bg-red-700 text-white hover:bg-red-800"
+              disabled={isSaving}
               onClick={handleDeleteVehicle}
             >
               Excluir veículo

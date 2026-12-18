@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import {
   ArrowLeft,
@@ -8,7 +8,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { Button } from '../components/ui/button'
 import {
   AlertDialog,
@@ -35,16 +35,22 @@ import {
   TableRow,
 } from '../components/ui/table'
 import { QuotePrintDocument } from '../components/QuotePrintDocument'
+import { getApiErrorMessage } from '../lib/api'
 import {
-  customers,
-  getCustomerVehicles,
-} from '../mocks/customers'
+  getCustomer,
+  listCustomerVehicles,
+  listCustomers,
+  type Customer,
+  type Vehicle,
+} from '../lib/customers-api'
 import {
-  quotes,
-  upsertQuote,
-  type Quote,
-  type QuoteItem,
-} from '../mocks/quotes'
+  createQuote,
+  getQuote,
+  toQuoteInput,
+  toQuoteView,
+  updateQuote,
+} from '../lib/quotes-api'
+import type { Quote, QuoteItem } from '../mocks/quotes'
 import { loadWorkshopSettings } from '../lib/workshop-settings'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
@@ -59,15 +65,6 @@ function createEmptyItem(): QuoteItem {
     description: '',
     unitPrice: '',
   }
-}
-
-function loadInitialQuote(quoteId?: string) {
-  if (!quoteId) return { quote: null, error: '' }
-
-  const quote = quotes.find((savedQuote) => savedQuote.id === quoteId)
-  return quote
-    ? { quote, error: '' }
-    : { quote: null, error: 'Não foi possível encontrar este orçamento.' }
 }
 
 function normalizeText(value: string) {
@@ -113,62 +110,136 @@ function formatPlate(value: string) {
 export function QuoteForm() {
   const navigate = useNavigate()
   const { quoteId } = useParams()
-  const [initialQuoteState] = useState(() => loadInitialQuote(quoteId))
-  const initialQuote = initialQuoteState.quote
-  const [savedQuote, setSavedQuote] = useState(initialQuote)
+  const [searchParams] = useSearchParams()
+  const requestedCustomerId = searchParams.get('customerId')
+  const [savedQuote, setSavedQuote] = useState<Quote | null>(null)
   const [loadedSettings] = useState(loadWorkshopSettings)
-  const savedQuoteIndex = savedQuote
-    ? quotes.findIndex((quote) => quote.id === savedQuote.id)
-    : -1
-  const quoteNumber =
-    savedQuoteIndex < 0
-      ? ''
-      : String(savedQuoteIndex + 1).padStart(4, '0')
-  const [customerName, setCustomerName] = useState(initialQuote?.customerName ?? '')
-  const [customerId, setCustomerId] = useState(initialQuote?.customerId)
+  const activeQuoteId = savedQuote?.id ?? quoteId
+  const quoteNumber = savedQuote?.number ?? ''
+  const [customerName, setCustomerName] = useState(
+    searchParams.get('customerName') ?? '',
+  )
+  const [customerId, setCustomerId] = useState<string | undefined>(
+    requestedCustomerId ?? undefined,
+  )
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false)
-  const [vehicleId, setVehicleId] = useState(() => {
-    if (initialQuote?.vehicleId) return initialQuote.vehicleId
-    if (!initialQuote?.customerId) return undefined
-    return getCustomerVehicles(initialQuote.customerId).find(
-      (vehicle) =>
-        vehicle.car === initialQuote.car && vehicle.plate === initialQuote.plate,
-    )?.id
-  })
-  const [phone, setPhone] = useState(formatPhone(initialQuote?.phone ?? ''))
-  const [address, setAddress] = useState(initialQuote?.address ?? '')
-  const [city, setCity] = useState(initialQuote?.city ?? 'Cornélio Procópio')
-  const [state, setState] = useState(initialQuote?.state ?? 'PR')
-  const [car, setCar] = useState(initialQuote?.car ?? '')
-  const [plate, setPlate] = useState(formatPlate(initialQuote?.plate ?? ''))
-  const [items, setItems] = useState<QuoteItem[]>(
-    initialQuote?.items ?? [createEmptyItem()],
-  )
-  const [includeNotes, setIncludeNotes] = useState(
-    initialQuote?.includeNotes ?? false,
-  )
-  const [notes, setNotes] = useState(initialQuote?.notes ?? '')
-  const [formError, setFormError] = useState(initialQuoteState.error)
+  const [customerMatches, setCustomerMatches] = useState<Customer[]>([])
+  const [customerVehicles, setCustomerVehicles] = useState<Vehicle[]>([])
+  const [vehicleId, setVehicleId] = useState<string | undefined>()
+  const [phone, setPhone] = useState('')
+  const [address, setAddress] = useState('')
+  const [city, setCity] = useState('Cornélio Procópio')
+  const [state, setState] = useState('PR')
+  const [car, setCar] = useState('')
+  const [plate, setPlate] = useState('')
+  const [items, setItems] = useState<QuoteItem[]>([createEmptyItem()])
+  const [includeNotes, setIncludeNotes] = useState(false)
+  const [notes, setNotes] = useState('')
+  const [formError, setFormError] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const [isLoadingQuote, setIsLoadingQuote] = useState(Boolean(quoteId))
   const [isPdfDialogOpen, setIsPdfDialogOpen] = useState(false)
   const [isZeroTotalDialogOpen, setIsZeroTotalDialogOpen] = useState(false)
   const [shouldGeneratePdfAfterZero, setShouldGeneratePdfAfterZero] =
     useState(false)
 
+  useEffect(() => {
+    if (!quoteId) return
+
+    const controller = new AbortController()
+    void getQuote(quoteId, controller.signal)
+      .then(async (record) => {
+        const quote = toQuoteView(record)
+        const [customer, vehicles] = await Promise.all([
+          getCustomer(record.customerId, controller.signal),
+          listCustomerVehicles(record.customerId, controller.signal),
+        ])
+        setSavedQuote(quote)
+        setCustomerName(quote.customerName)
+        setCustomerId(quote.customerId)
+        setCustomerMatches([customer])
+        setCustomerVehicles(vehicles)
+        setVehicleId(quote.vehicleId)
+        setPhone(formatPhone(quote.phone))
+        setAddress(quote.address)
+        setCity(quote.city)
+        setState(quote.state)
+        setCar(quote.car)
+        setPlate(formatPlate(quote.plate))
+        setItems(quote.items.length ? quote.items : [createEmptyItem()])
+        setIncludeNotes(quote.includeNotes)
+        setNotes(quote.notes)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setFormError(
+          getApiErrorMessage(error, 'Não foi possível carregar o orçamento.'),
+        )
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoadingQuote(false)
+      })
+
+    return () => controller.abort()
+  }, [quoteId])
+
+  useEffect(() => {
+    if (quoteId || !requestedCustomerId) return
+
+    const controller = new AbortController()
+    void Promise.all([
+      getCustomer(requestedCustomerId, controller.signal),
+      listCustomerVehicles(requestedCustomerId, controller.signal),
+    ])
+      .then(([customer, vehicles]) => {
+        setCustomerMatches([customer])
+        setCustomerVehicles(vehicles)
+        setCustomerId(customer.id)
+        setCustomerName(customer.name)
+        setPhone(formatPhone(customer.phone))
+        setAddress(customer.address ?? '')
+        setCity(customer.city ?? '')
+        setState(customer.state ?? '')
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setFormError(
+          getApiErrorMessage(error, 'Não foi possível carregar o cliente.'),
+        )
+      })
+
+    return () => controller.abort()
+  }, [quoteId, requestedCustomerId])
+
+  useEffect(() => {
+    const query = customerName.trim()
+    if (!customerSearchOpen || !query) return
+
+    const controller = new AbortController()
+    void listCustomers(
+      { search: query, page: 1, pageSize: 100, sort: 'name' },
+      controller.signal,
+    )
+      .then((response) => setCustomerMatches(response.data))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setFormError(
+          getApiErrorMessage(error, 'Não foi possível pesquisar clientes.'),
+        )
+      })
+
+    return () => controller.abort()
+  }, [customerId, customerName, customerSearchOpen])
+
   const matchingCustomers = useMemo(() => {
     const query = normalizeText(customerName.trim())
     if (!customerSearchOpen || !query) return []
 
-    return customers.filter((customer) =>
+    return customerMatches.filter((customer) =>
       normalizeText(customer.name).includes(query),
     )
-  }, [customerName, customerSearchOpen])
-
-  const customerVehicles = useMemo(
-    () => (customerId ? getCustomerVehicles(customerId) : []),
-    [customerId],
-  )
+  }, [customerMatches, customerName, customerSearchOpen])
 
   const total = items.reduce((sum, item) => {
     const quantity = Number(item.quantity) || 0
@@ -188,18 +259,34 @@ export function QuoteForm() {
     )
   }
 
-  function selectCustomer(customerId: string) {
-    const customer = customers.find((entry) => entry.id === customerId)
+  async function selectCustomer(customerId: string) {
+    const customer = customerMatches.find((entry) => entry.id === customerId)
     if (!customer) return
 
     setCustomerName(customer.name)
     setCustomerId(customer.id)
     setPhone(formatPhone(customer.phone))
-    const [firstVehicle] = getCustomerVehicles(customer.id)
-    setVehicleId(firstVehicle?.id)
-    setCar(firstVehicle?.car ?? '')
-    setPlate(formatPlate(firstVehicle?.plate ?? ''))
+    setAddress(customer.address ?? '')
+    setCity(customer.city ?? '')
+    setState(customer.state ?? '')
+    setCar('')
+    setPlate('')
+    setVehicleId(undefined)
     setCustomerSearchOpen(false)
+    setFormError('')
+    try {
+      const vehicles = await listCustomerVehicles(customer.id)
+      setCustomerVehicles(vehicles)
+      const [firstVehicle] = vehicles
+      setVehicleId(firstVehicle?.id)
+      setCar(firstVehicle?.car ?? '')
+      setPlate(formatPlate(firstVehicle?.plate ?? ''))
+      setCustomerSearchOpen(false)
+    } catch (error) {
+      setFormError(
+        getApiErrorMessage(error, 'Não foi possível carregar os veículos.'),
+      )
+    }
   }
 
   function selectVehicle(vehicleId: string) {
@@ -212,25 +299,17 @@ export function QuoteForm() {
   }
 
   async function persistQuote(shouldGeneratePdf: boolean) {
-    if (!quoteId) {
-      setIsSaving(true)
-      await new Promise<void>((resolve) => {
-        window.setTimeout(resolve, 200)
-      })
-    }
+    if (!customerId || !vehicleId) return
 
-    const quote: Quote = {
-      id: quoteId ?? crypto.randomUUID(),
+    setIsSaving(true)
+    setFormError('')
+    const input = {
       customerId,
       vehicleId,
-      createdAt: initialQuote?.createdAt ?? new Date().toISOString(),
-      customerName: customerName.trim(),
       phone: phone.trim(),
       address: address.trim(),
       city: city.trim(),
       state: state.trim().toUpperCase(),
-      car: car.trim(),
-      plate: plate.trim().toUpperCase(),
       items: items.map((item) => ({
         ...item,
         description: item.description.trim(),
@@ -239,22 +318,30 @@ export function QuoteForm() {
       notes: notes.trim(),
     }
 
-    upsertQuote(quote)
-
-    setSavedQuote(quote)
-    setSavedMessage(
-      quoteId
-        ? 'Orçamento atualizado com sucesso.'
-        : 'Orçamento salvo com sucesso.',
-    )
-    if (quoteId && shouldGeneratePdf) {
-      window.setTimeout(() => window.print(), 0)
-      return
+    try {
+      const request = toQuoteInput(input)
+      const response = activeQuoteId
+        ? await updateQuote(activeQuoteId, request)
+        : await createQuote(request)
+      const saved = toQuoteView(response)
+      setSavedQuote(saved)
+      setSavedMessage(
+        activeQuoteId
+          ? 'Orçamento atualizado com sucesso.'
+          : 'Orçamento salvo com sucesso.',
+      )
+      if (activeQuoteId && shouldGeneratePdf) {
+        window.setTimeout(() => window.print(), 0)
+      } else if (!activeQuoteId) {
+        setIsPdfDialogOpen(true)
+      }
+    } catch (error) {
+      setFormError(
+        getApiErrorMessage(error, 'Não foi possível salvar o orçamento.'),
+      )
+    } finally {
+      setIsSaving(false)
     }
-    if (quoteId) return
-
-    setIsSaving(false)
-    setIsPdfDialogOpen(true)
   }
 
   function handleSave(event: SubmitEvent<HTMLFormElement>) {
@@ -310,10 +397,10 @@ export function QuoteForm() {
             </Button>
             <div>
               <p className="text-sm font-medium text-slate-500">
-                Orçamentos / {quoteId ? 'Edição' : 'Novo orçamento'}
+                Orçamentos / {activeQuoteId ? 'Edição' : 'Novo orçamento'}
               </p>
               <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-                {quoteId ? 'Editar orçamento' : 'Novo orçamento'}
+                {activeQuoteId ? 'Editar orçamento' : 'Novo orçamento'}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
                 Preencha os dados do cliente e adicione peças ou serviços.
@@ -322,6 +409,11 @@ export function QuoteForm() {
           </div>
         </div>
 
+        {isLoadingQuote && (
+          <p aria-live="polite" className="text-sm text-slate-600" role="status">
+            Carregando orçamento...
+          </p>
+        )}
         {formError && (
           <p
             aria-live="polite"
@@ -381,6 +473,7 @@ export function QuoteForm() {
                       setCustomerName(event.target.value)
                       setCustomerId(undefined)
                       setVehicleId(undefined)
+                      setCustomerVehicles([])
                       setCar('')
                       setPlate('')
                       setCustomerSearchOpen(true)
@@ -404,17 +497,14 @@ export function QuoteForm() {
                       <li key={customer.id} role="option" aria-selected={false}>
                         <button
                           className="flex w-full flex-col rounded-md px-3 py-2 text-left text-sm hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none"
-                          onClick={() => selectCustomer(customer.id)}
+                          onClick={() => void selectCustomer(customer.id)}
                           type="button"
                         >
                           <span className="font-medium text-slate-900">
                             {customer.name}
                           </span>
                           <span className="text-xs text-slate-500">
-                            {customer.phone} · {getCustomerVehicles(customer.id).length}{' '}
-                            {getCustomerVehicles(customer.id).length === 1
-                              ? 'veículo'
-                              : 'veículos'}
+                            {customer.phone}
                           </span>
                         </button>
                       </li>
@@ -557,6 +647,7 @@ export function QuoteForm() {
                   maxLength={8}
                   onChange={(event) => setPlate(formatPlate(event.target.value))}
                   placeholder="ABC-1234 ou ABC1D23"
+                  readOnly
                   value={plate}
                 />
                 <p className="hidden text-sm text-slate-800 print:block">
@@ -575,6 +666,7 @@ export function QuoteForm() {
                   id="vehicle-model"
                   onChange={(event) => setCar(event.target.value)}
                   placeholder="Marca e modelo do veículo"
+                  readOnly
                   value={car}
                 />
                 <p className="hidden text-sm text-slate-800 print:block">
@@ -643,6 +735,7 @@ export function QuoteForm() {
                           updateItem(item.id, 'quantity', event.target.value)
                         }
                         required
+                        step="0.001"
                         type="number"
                         value={item.quantity}
                       />
@@ -781,7 +874,7 @@ export function QuoteForm() {
           >
             Cancelar
           </Button>
-          {quoteId && (
+          {activeQuoteId && (
             <Button
               className="h-10"
               name="saveAction"
@@ -794,17 +887,21 @@ export function QuoteForm() {
           )}
           <Button
             className="h-10 bg-slate-800 px-4 text-white hover:bg-slate-700"
-            disabled={!quoteId && isSaving}
+            disabled={isSaving || isLoadingQuote}
             name="saveAction"
             type="submit"
-            value={quoteId ? 'generate-pdf' : 'save'}
+            value={activeQuoteId ? 'generate-pdf' : 'save'}
           >
-            {quoteId ? (
+          {activeQuoteId ? (
               <Printer aria-hidden="true" />
             ) : isSaving ? (
               <LoaderCircle aria-hidden="true" className="animate-spin" />
             ) : null}
-            {quoteId ? 'Gerar PDF' : isSaving ? 'Salvando...' : 'Salvar'}
+            {activeQuoteId
+              ? 'Gerar PDF'
+              : isSaving
+                ? 'Salvando...'
+                : 'Salvar'}
           </Button>
         </div>
       </form>

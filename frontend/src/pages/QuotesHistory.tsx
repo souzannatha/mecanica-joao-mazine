@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileText, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '../components/ui/button'
@@ -26,7 +26,9 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/table'
-import { quotes, type Quote } from '../mocks/quotes'
+import { getApiErrorMessage } from '../lib/api'
+import { deleteQuote, listQuotes, toQuoteView } from '../lib/quotes-api'
+import type { Quote } from '../mocks/quotes'
 import { loadWorkshopSettings } from '../lib/workshop-settings'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
@@ -35,13 +37,6 @@ const currencyFormatter = new Intl.NumberFormat('pt-BR', {
 })
 
 const PAGE_SIZE = 10
-
-function normalizeText(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('pt-BR')
-}
 
 function formatDate(value: string) {
   const date = new Date(value)
@@ -63,56 +58,54 @@ export function QuotesHistory() {
   const [searchParams] = useSearchParams()
   const customerId = searchParams.get('customerId')
   const customerName = searchParams.get('customerName') ?? ''
-  const [storedQuotes, setStoredQuotes] = useState(() => [...quotes])
+  const [storedQuotes, setStoredQuotes] = useState<Quote[]>([])
+  const [totalQuotes, setTotalQuotes] = useState(0)
+  const [pageCount, setPageCount] = useState(0)
+  const [isLoading, setIsLoading] = useState(true)
+  const [errorMessage, setErrorMessage] = useState('')
   const [printQuote, setPrintQuote] = useState<Quote | null>(null)
   const [quoteToDelete, setQuoteToDelete] = useState<Quote | null>(null)
   const [loadedSettings] = useState(loadWorkshopSettings)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
 
-  const filteredQuotes = useMemo(() => {
-    const query = normalizeText(search.trim())
-    const sortedQuotes = [...storedQuotes].sort(
-      (first, second) =>
-        new Date(second.createdAt).getTime() -
-        new Date(first.createdAt).getTime(),
-    )
-    const customerQuotes = customerId
-      ? sortedQuotes.filter(
-          (quote) =>
-            quote.customerId === customerId ||
-            (!quote.customerId &&
-              normalizeText(quote.customerName) === normalizeText(customerName)),
-        )
-      : sortedQuotes
-
-    if (!query) return customerQuotes
-
-    return customerQuotes.filter((quote) =>
-      normalizeText(
-        [
-          quote.customerName,
-          quote.phone,
-          quote.car,
-          quote.plate,
-          ...quote.items.map((item) => item.description),
-        ].join(' '),
-      ).includes(query),
-    )
-  }, [customerId, customerName, search, storedQuotes])
-
-  const pageCount = Math.ceil(filteredQuotes.length / PAGE_SIZE)
   const currentPage = Math.min(page, pageCount || 1)
-  const pageQuotes = filteredQuotes.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  )
-  const firstItem = filteredQuotes.length
-    ? (currentPage - 1) * PAGE_SIZE + 1
-    : 0
-  const lastItem = Math.min(currentPage * PAGE_SIZE, filteredQuotes.length)
+  const firstItem = totalQuotes ? (currentPage - 1) * PAGE_SIZE + 1 : 0
+  const lastItem = Math.min(currentPage * PAGE_SIZE, totalQuotes)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void listQuotes(
+      {
+        search: search.trim() || undefined,
+        customerId: customerId ?? undefined,
+        page,
+        pageSize: PAGE_SIZE,
+        sort: '-createdAt',
+      },
+      controller.signal,
+    )
+      .then((response) => {
+        setStoredQuotes(response.data.map(toQuoteView))
+        setTotalQuotes(response.pagination.total)
+        setPageCount(response.pagination.totalPages)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setErrorMessage(
+          getApiErrorMessage(error, 'Não foi possível carregar os orçamentos.'),
+        )
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [customerId, page, search])
 
   function handleSearch(value: string) {
+    setIsLoading(true)
+    setErrorMessage('')
     setSearch(value)
     setPage(1)
   }
@@ -122,23 +115,47 @@ export function QuotesHistory() {
     window.setTimeout(() => window.print(), 0)
   }
 
-  function handleDeleteQuote() {
+  async function handleDeleteQuote() {
     if (!quoteToDelete) return
 
-    const quoteIndex = quotes.findIndex((quote) => quote.id === quoteToDelete.id)
-    if (quoteIndex !== -1) {
-      quotes.splice(quoteIndex, 1)
-      setStoredQuotes([...quotes])
+    setIsLoading(true)
+    setErrorMessage('')
+    try {
+      await deleteQuote(quoteToDelete.id)
+      setQuoteToDelete(null)
+      setPage(1)
+      if (page === 1) {
+        try {
+          const response = await listQuotes({
+            search: search.trim() || undefined,
+            customerId: customerId ?? undefined,
+            page: 1,
+            pageSize: PAGE_SIZE,
+            sort: '-createdAt',
+          })
+          setStoredQuotes(response.data.map(toQuoteView))
+          setTotalQuotes(response.pagination.total)
+          setPageCount(response.pagination.totalPages)
+        } catch (error) {
+          setErrorMessage(
+            getApiErrorMessage(
+              error,
+              'O orçamento foi excluído, mas não foi possível atualizar a lista.',
+            ),
+          )
+        } finally {
+          setIsLoading(false)
+        }
+      }
+    } catch (error) {
+      setIsLoading(false)
+      setErrorMessage(
+        getApiErrorMessage(error, 'Não foi possível excluir o orçamento.'),
+      )
     }
-    setQuoteToDelete(null)
   }
 
-  const printQuoteNumber = printQuote
-    ? String(quotes.findIndex((quote) => quote.id === printQuote.id) + 1).padStart(
-        4,
-        '0',
-      )
-    : ''
+  const printQuoteNumber = printQuote?.number ?? ''
 
   return (
     <main className="flex flex-1 flex-col gap-6">
@@ -164,11 +181,21 @@ export function QuotesHistory() {
         </Button>
       </div>
 
+      {errorMessage && (
+        <p
+          aria-live="polite"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          role="alert"
+        >
+          {errorMessage}
+        </p>
+      )}
+
       <section
         aria-label="Histórico de orçamentos"
         className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
       >
-        {storedQuotes.length === 0 ? (
+        {!isLoading && totalQuotes === 0 ? (
           <div className="flex flex-col items-center py-12 text-center">
             <span className="flex size-12 items-center justify-center rounded-full bg-stone-100 text-slate-600">
               <FileText aria-hidden="true" className="size-6" />
@@ -232,7 +259,7 @@ export function QuotesHistory() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {pageQuotes.map((quote) => (
+                {storedQuotes.map((quote) => (
                   <TableRow
                     className="border-slate-100 hover:bg-stone-50/80"
                     key={quote.id}
@@ -304,7 +331,16 @@ export function QuotesHistory() {
                     </TableCell>
                   </TableRow>
                 ))}
-                {filteredQuotes.length === 0 && (
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell
+                      className="h-28 text-center text-slate-500"
+                      colSpan={6}
+                    >
+                      Carregando orçamentos...
+                    </TableCell>
+                  </TableRow>
+                ) : storedQuotes.length === 0 && (
                   <TableRow>
                     <TableCell
                       className="h-28 text-center text-slate-500"
@@ -319,14 +355,17 @@ export function QuotesHistory() {
 
             <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p aria-live="polite" className="text-sm text-slate-500">
-                Exibindo {firstItem}-{lastItem} de {filteredQuotes.length}{' '}
-                {filteredQuotes.length === 1 ? 'orçamento' : 'orçamentos'}
+                Exibindo {firstItem}-{lastItem} de {totalQuotes}{' '}
+                {totalQuotes === 1 ? 'orçamento' : 'orçamentos'}
               </p>
               <div className="flex items-center justify-end gap-2">
                 <Button
                   aria-label="Página anterior"
-                  disabled={currentPage <= 1}
-                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  disabled={currentPage <= 1 || isLoading}
+                  onClick={() => {
+                    setIsLoading(true)
+                    setPage((current) => Math.max(1, current - 1))
+                  }}
                   size="sm"
                   variant="outline"
                 >
@@ -337,10 +376,11 @@ export function QuotesHistory() {
                 </span>
                 <Button
                   aria-label="Próxima página"
-                  disabled={currentPage >= pageCount}
-                  onClick={() =>
+                  disabled={currentPage >= pageCount || isLoading}
+                  onClick={() => {
+                    setIsLoading(true)
                     setPage((current) => Math.min(pageCount, current + 1))
-                  }
+                  }}
                   size="sm"
                   variant="outline"
                 >
@@ -371,6 +411,11 @@ export function QuotesHistory() {
                 : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {errorMessage && (
+            <p className="text-sm text-red-800" role="alert">
+              {errorMessage}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction

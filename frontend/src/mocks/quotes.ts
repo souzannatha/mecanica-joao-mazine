@@ -7,6 +7,7 @@ export type QuoteItem = {
 
 export type Quote = {
   id: string
+  number?: string
   customerId?: string
   vehicleId?: string
   createdAt: string
