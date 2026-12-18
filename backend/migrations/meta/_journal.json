@@ -8,6 +8,27 @@
       "when": 1797549169808,
       "tag": "0000_red_talos",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797603981357,
+      "tag": "0001_late_ultimo",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797604246696,
+      "tag": "0002_smiling_saracen",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797604292244,
+      "tag": "0003_misty_blizzard",
+      "breakpoints": true
     }
   ]
 }

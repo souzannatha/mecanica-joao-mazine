@@ -11,6 +11,9 @@ import { sendError } from "./http/errors.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { userRoutes } from "./routes/users.ts";
 import { workshopSettingsRoutes } from "./routes/workshop-settings.ts";
+import { customerRoutes } from "./routes/customers.ts";
+import { quoteRoutes } from "./routes/quotes.ts";
+import { auditRoutes } from "./routes/audit.ts";
 
 export const app = Fastify({ logger: false });
 
@@ -94,3 +97,6 @@ app.get("/api/v1/health", async () => ({ status: "ok" }));
 app.register(authRoutes, { prefix: "/api/v1" });
 app.register(userRoutes, { prefix: "/api/v1" });
 app.register(workshopSettingsRoutes, { prefix: "/api/v1" });
+app.register(customerRoutes, { prefix: "/api/v1" });
+app.register(quoteRoutes, { prefix: "/api/v1" });
+app.register(auditRoutes, { prefix: "/api/v1" });
